@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>한국투자증권 자동매매 대시보드</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #1e1e24;
+            --text-main: #e0e0e0;
+            --text-sub: #a0a0a0;
+            --accent: #4ade80;
+            --danger: #f87171;
+            --border: #333;
+        }
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            text-align: center;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 30px;
+        }
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .panel {
+            background-color: var(--panel-bg);
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+        }
+        .panel h2 {
+            margin-top: 0;
+            font-size: 1.2rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 12px;
+            color: #fff;
+        }
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 16px;
+            font-size: 1.1rem;
+        }
+        .stat-label {
+            color: var(--text-sub);
+        }
+        .stat-value {
+            font-weight: bold;
+        }
+        .profit { color: var(--accent); }
+        .loss { color: var(--danger); }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            text-align: right;
+            padding: 12px 8px;
+            border-bottom: 1px solid var(--border);
+        }
+        th:first-child, td:first-child { text-align: left; }
+        th {
+            color: var(--text-sub);
+            font-weight: 500;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            letter-spacing: 0.05em;
+        }
+        .update-time {
+            text-align: center;
+            color: var(--text-sub);
+            margin-top: 30px;
+            font-size: 0.9rem;
+        }
+        .error-msg {
+            color: var(--danger);
+            text-align: center;
+            padding: 20px;
+            background: rgba(248, 113, 113, 0.1);
+            border-radius: 8px;
+            display: none;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🚀 자동매매 모니터링 대시보드</h1>
+    
+    <div id="error-box" class="error-msg"></div>
+
+    <div class="dashboard-grid">
+        <!-- 계좌 요약 패널 -->
+        <div class="panel">
+            <h2>💰 계좌 요약</h2>
+            <div class="stat-row">
+                <span class="stat-label">총 평가금액</span>
+                <span class="stat-value" id="val-total">- 원</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">주식 평가액</span>
+                <span class="stat-value" id="val-stock">- 원</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">주문 가능 현금</span>
+                <span class="stat-value" id="val-cash">- 원</span>
+            </div>
+            <div class="stat-row" style="margin-top: 24px; padding-top: 16px; border-top: 1px dashed var(--border);">
+                <span class="stat-label">총 평가손익</span>
+                <span class="stat-value" id="val-profit">- 원</span>
+            </div>
+        </div>
+
+        <!-- 보유 종목 패널 -->
+        <div class="panel" style="grid-column: span 2;">
+            <h2>📦 보유 종목 (포트폴리오)</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>종목명 (코드)</th>
+                        <th>보유 수량</th>
+                        <th>매수 단가</th>
+                        <th>현재가</th>
+                        <th>수익률</th>
+                    </tr>
+                </thead>
+                <tbody id="stock-list">
+                    <tr><td colspan="5" style="text-align:center; color: var(--text-sub);">조회 중...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="update-time" id="update-time">마지막 업데이트: -</div>
+
+    <script>
+        function formatNumber(num) {
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        function updateDashboard() {
+            fetch('/api/status')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        document.getElementById('error-box').style.display = 'block';
+                        document.getElementById('error-box').innerText = "에러: " + data.error;
+                        return;
+                    }
+                    document.getElementById('error-box').style.display = 'none';
+
+                    // 계좌 요약 업데이트
+                    document.getElementById('val-total').innerText = formatNumber(data.total_eval) + " 원";
+                    document.getElementById('val-stock').innerText = formatNumber(data.stock_eval) + " 원";
+                    document.getElementById('val-cash').innerText = formatNumber(data.cash) + " 원";
+                    
+                    const profitEl = document.getElementById('val-profit');
+                    profitEl.innerText = formatNumber(data.profit_loss) + " 원";
+                    profitEl.className = "stat-value " + (data.profit_loss >= 0 ? "profit" : "loss");
+
+                    // 보유 종목 업데이트
+                    const tbody = document.getElementById('stock-list');
+                    if (data.stocks.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-sub);">현재 보유 중인 종목이 없습니다.</td></tr>';
+                    } else {
+                        tbody.innerHTML = '';
+                        data.stocks.forEach(stock => {
+                            const tr = document.createElement('tr');
+                            const profitClass = stock.profit_rate >= 0 ? 'profit' : 'loss';
+                            
+                            tr.innerHTML = `
+                                <td style="text-align:left;"><strong>${stock.name}</strong> <span style="color:var(--text-sub);font-size:0.9rem;">(${stock.code})</span></td>
+                                <td>${formatNumber(stock.qty)}주</td>
+                                <td>${formatNumber(stock.buy_price)}원</td>
+                                <td>${formatNumber(stock.current_price)}원</td>
+                                <td class="${profitClass}">${stock.profit_rate}%</td>
+                            `;
+                            tbody.appendChild(tr);
+                        });
+                    }
+
+                    // 시간 업데이트
+                    document.getElementById('update-time').innerText = "마지막 업데이트: " + data.time;
+                })
+                .catch(error => {
+                    console.error('Error fetching data:', error);
+                    document.getElementById('update-time').innerText = "업데이트 실패 (연결 끊김)";
+                });
+        }
+
+        // 10초마다 자동 새로고침
+        setInterval(updateDashboard, 10000);
+        // 페이지 로드 시 즉시 1회 실행
+        updateDashboard();
+    </script>
+</body>
+</html>
