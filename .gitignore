@@ -1,0 +1,31 @@
+# === API 키/시크릿 포함 설정 파일 ===
+config.yaml
+
+# === Python ===
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# === 로그 & 매매 기록 ===
+logs/
+records/
+
+# === 가상환경 ===
+venv/
+.venv/
+env/
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === OS ===
+.DS_Store
+Thumbs.db

@@ -1,14 +1,42 @@
 """
 한국투자증권 Open API 클라이언트
 - 인증, 시세 조회, 주문, 계좌 조회를 하나의 클래스로 통합
+- API 요청 자동 재시도 (지수 백오프)
+- 레이트 리미팅 (초당 호출 제한)
 """
-import json
+
 import time
 import datetime
 import requests
 import logging
 
 logger = logging.getLogger(__name__)
+
+# ─────────────────── 레이트 리미터 ───────────────────
+
+class RateLimiter:
+    """간단한 토큰 버킷 레이트 리미터"""
+
+    def __init__(self, max_calls: int = 4, period: float = 1.0):
+        """
+        Args:
+            max_calls: period 동안 허용되는 최대 호출 수
+            period: 측정 기간 (초)
+        """
+        self.max_calls = max_calls
+        self.period = period
+        self._timestamps: list[float] = []
+
+    def wait(self):
+        """필요 시 대기하여 레이트 제한 준수"""
+        now = time.monotonic()
+        # 만료된 타임스탬프 제거
+        self._timestamps = [t for t in self._timestamps if now - t < self.period]
+        if len(self._timestamps) >= self.max_calls:
+            sleep_time = self.period - (now - self._timestamps[0])
+            if sleep_time > 0:
+                time.sleep(sleep_time)
+        self._timestamps.append(time.monotonic())
 
 
 class KoreaInvestClient:
@@ -22,6 +50,48 @@ class KoreaInvestClient:
         self.url_base = config["URL_BASE"]
         self.access_token = ""
         self.token_expired_at = datetime.datetime.min
+        self._rate_limiter = RateLimiter(max_calls=4, period=1.0)
+
+    # ─────────────────── 공통: 재시도 + 레이트 리밋 ───────────────────
+
+    def _request_with_retry(self, method: str, url: str, *,
+                            headers: dict = None, params: dict = None,
+                            json_data: dict = None,
+                            max_retries: int = 3) -> requests.Response:
+        """API 요청을 재시도 로직과 함께 실행.
+
+        Args:
+            method: "GET" 또는 "POST"
+            url: 요청 URL
+            headers: 요청 헤더
+            params: 쿼리 파라미터 (GET)
+            json_data: JSON 바디 (POST)
+            max_retries: 최대 재시도 횟수
+
+        Returns:
+            requests.Response 객체
+        """
+        last_error = None
+        for attempt in range(max_retries):
+            try:
+                self._rate_limiter.wait()
+                if method == "GET":
+                    res = requests.get(url, headers=headers, params=params, timeout=10)
+                else:
+                    res = requests.post(url, headers=headers, json=json_data, timeout=10)
+                res.raise_for_status()
+                return res
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.HTTPError) as e:
+                last_error = e
+                wait_sec = 2 ** attempt  # 1, 2, 4초
+                logger.warning(
+                    "[API] 요청 실패 (시도 %d/%d), %d초 후 재시도: %s",
+                    attempt + 1, max_retries, wait_sec, e
+                )
+                time.sleep(wait_sec)
+        raise last_error
 
     # ─────────────────── 인증 ───────────────────
 
@@ -38,8 +108,7 @@ class KoreaInvestClient:
             "appkey": self.app_key,
             "appsecret": self.app_secret,
         }
-        res = requests.post(url, json=body)
-        res.raise_for_status()
+        res = self._request_with_retry("POST", url, json_data=body)
         data = res.json()
         self.access_token = data["access_token"]
         # 토큰 유효기간: 발급 후 약 24시간이지만 안전하게 12시간으로 설정
@@ -54,8 +123,7 @@ class KoreaInvestClient:
             "appKey": self.app_key,
             "appSecret": self.app_secret,
         }
-        res = requests.post(url, headers=headers, json=data)
-        res.raise_for_status()
+        res = self._request_with_retry("POST", url, headers=headers, json_data=data)
         return res.json()["HASH"]
 
     def _headers(self, tr_id: str) -> dict:
@@ -77,9 +145,23 @@ class KoreaInvestClient:
         url = f"{self.url_base}/uapi/domestic-stock/v1/quotations/inquire-price"
         headers = self._headers("FHKST01010100")
         params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
-        res = requests.get(url, headers=headers, params=params)
-        res.raise_for_status()
+        res = self._request_with_retry("GET", url, headers=headers, params=params)
         return int(res.json()["output"]["stck_prpr"])
+
+    def _get_realtime_quote(self, code: str) -> dict:
+        """실시간 시세 통합 조회 (현재가, 거래량, 시가를 1회 API 호출로)"""
+        url = f"{self.url_base}/uapi/domestic-stock/v1/quotations/inquire-price"
+        headers = self._headers("FHKST01010100")
+        params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
+        res = self._request_with_retry("GET", url, headers=headers, params=params)
+        output = res.json()["output"]
+        return {
+            "current_price": int(output["stck_prpr"]),
+            "current_volume": int(output["acml_vol"]),
+            "today_open": int(output["stck_oprc"]),
+            "today_high": int(output["stck_hgpr"]),
+            "today_low": int(output["stck_lwpr"]),
+        }
 
     def get_daily_price(self, code: str) -> list[dict]:
         """일봉 데이터 조회 (최근 30일)"""
@@ -91,8 +173,7 @@ class KoreaInvestClient:
             "fid_org_adj_prc": "1",
             "fid_period_div_code": "D",
         }
-        res = requests.get(url, headers=headers, params=params)
-        res.raise_for_status()
+        res = self._request_with_retry("GET", url, headers=headers, params=params)
         return res.json()["output"]
 
     def get_target_price(self, code: str, k: float = 0.5) -> float:
@@ -106,10 +187,37 @@ class KoreaInvestClient:
         target = today_open + (prev_high - prev_low) * k
         return target
 
+    def get_market_data(self, code: str) -> dict:
+        """종목의 시장 데이터를 한 번에 조회 (실시간 + 일봉 결합).
+
+        실시간 데이터(현재가, 거래량, 시가)는 inquire-price API에서,
+        과거 데이터(전일 고가/저가/거래량, MA5)는 일봉 API에서 가져옵니다.
+        """
+        # 1. 실시간 현재가/거래량/시가 (정확한 장중 데이터)
+        quote = self._get_realtime_quote(code)
+
+        # 2. 일봉 데이터 (MA5, 전일 정보)
+        daily = self.get_daily_price(code)
+        prev = daily[1]
+
+        # 5일 이동평균 계산
+        ma5_prices = [int(d["stck_clpr"]) for d in daily[:5]]
+        ma5 = sum(ma5_prices) / len(ma5_prices) if ma5_prices else 0
+
+        return {
+            "today_open": quote["today_open"],
+            "current_price": quote["current_price"],
+            "current_volume": quote["current_volume"],
+            "prev_volume": int(prev["acml_vol"]),
+            "prev_high": int(prev["stck_hgpr"]),
+            "prev_low": int(prev["stck_lwpr"]),
+            "ma5": ma5,
+        }
+
     # ─────────────────── 주문 ───────────────────
 
     def buy(self, code: str, qty: int) -> bool:
-        """시장가 매수"""
+        """시장가 매수 (신규 TR: TTTC0012U)"""
         url = f"{self.url_base}/uapi/domestic-stock/v1/trading/order-cash"
         data = {
             "CANO": self.cano,
@@ -118,11 +226,11 @@ class KoreaInvestClient:
             "ORD_DVSN": "01",
             "ORD_QTY": str(qty),
             "ORD_UNPR": "0",
+            "ORD_SVR_DVSN_CD": "0",
         }
-        headers = self._headers("TTTC0802U")
+        headers = self._headers("TTTC0012U")
         headers["hashkey"] = self._hashkey(data)
-        res = requests.post(url, headers=headers, json=data)
-        res.raise_for_status()
+        res = self._request_with_retry("POST", url, headers=headers, json_data=data)
         result = res.json()
         if result["rt_cd"] == "0":
             logger.info("[매수 성공] %s %d주", code, qty)
@@ -132,7 +240,7 @@ class KoreaInvestClient:
             return False
 
     def sell(self, code: str, qty: int) -> bool:
-        """시장가 매도"""
+        """시장가 매도 (신규 TR: TTTC0011U)"""
         url = f"{self.url_base}/uapi/domestic-stock/v1/trading/order-cash"
         data = {
             "CANO": self.cano,
@@ -141,11 +249,11 @@ class KoreaInvestClient:
             "ORD_DVSN": "01",
             "ORD_QTY": str(qty),
             "ORD_UNPR": "0",
+            "ORD_SVR_DVSN_CD": "0",
         }
-        headers = self._headers("TTTC0801U")
+        headers = self._headers("TTTC0011U")
         headers["hashkey"] = self._hashkey(data)
-        res = requests.post(url, headers=headers, json=data)
-        res.raise_for_status()
+        res = self._request_with_retry("POST", url, headers=headers, json_data=data)
         result = res.json()
         if result["rt_cd"] == "0":
             logger.info("[매도 성공] %s %d주", code, qty)
@@ -169,8 +277,7 @@ class KoreaInvestClient:
             "CMA_EVLU_AMT_ICLD_YN": "Y",
             "OVRS_ICLD_YN": "Y",
         }
-        res = requests.get(url, headers=headers, params=params)
-        res.raise_for_status()
+        res = self._request_with_retry("GET", url, headers=headers, params=params)
         return int(res.json()["output"]["ord_psbl_cash"])
 
     def get_stock_balance(self) -> dict[str, dict]:
@@ -190,8 +297,7 @@ class KoreaInvestClient:
             "CTX_AREA_FK100": "",
             "CTX_AREA_NK100": "",
         }
-        res = requests.get(url, headers=headers, params=params)
-        res.raise_for_status()
+        res = self._request_with_retry("GET", url, headers=headers, params=params)
 
         result = {}
         for stock in res.json()["output1"]:
@@ -223,8 +329,7 @@ class KoreaInvestClient:
             "CTX_AREA_FK100": "",
             "CTX_AREA_NK100": "",
         }
-        res = requests.get(url, headers=headers, params=params)
-        res.raise_for_status()
+        res = self._request_with_retry("GET", url, headers=headers, params=params)
         ev = res.json()["output2"][0]
         return {
             "stock_eval": int(ev.get("scts_evlu_amt", 0)),
