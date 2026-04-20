@@ -51,6 +51,7 @@ class KoreaInvestClient:
         self.access_token = ""
         self.token_expired_at = datetime.datetime.min
         self._rate_limiter = RateLimiter(max_calls=4, period=1.0)
+        self._stock_name_cache: dict[str, str] = {}  # 종목코드 → 종목명 캐시
 
     # ─────────────────── 공통: 재시도 + 레이트 리밋 ───────────────────
 
@@ -140,13 +141,32 @@ class KoreaInvestClient:
 
     # ─────────────────── 시세 조회 ───────────────────
 
+    def get_stock_name(self, code: str) -> str:
+        """종목명 조회 (캐시 우선, 없으면 API 조회)"""
+        if code in self._stock_name_cache:
+            return self._stock_name_cache[code]
+        try:
+            url = f"{self.url_base}/uapi/domestic-stock/v1/quotations/inquire-price"
+            headers = self._headers("FHKST01010100")
+            params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
+            res = self._request_with_retry("GET", url, headers=headers, params=params)
+            name = res.json()["output"].get("hts_kor_isnm", code)
+            self._stock_name_cache[code] = name
+            return name
+        except Exception:
+            return code
+
     def get_current_price(self, code: str) -> int:
         """현재가 조회"""
         url = f"{self.url_base}/uapi/domestic-stock/v1/quotations/inquire-price"
         headers = self._headers("FHKST01010100")
         params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
         res = self._request_with_retry("GET", url, headers=headers, params=params)
-        return int(res.json()["output"]["stck_prpr"])
+        output = res.json()["output"]
+        # 종목명 캐시에 자동 저장
+        if "hts_kor_isnm" in output and code not in self._stock_name_cache:
+            self._stock_name_cache[code] = output["hts_kor_isnm"]
+        return int(output["stck_prpr"])
 
     def _get_realtime_quote(self, code: str) -> dict:
         """실시간 시세 통합 조회 (현재가, 거래량, 시가를 1회 API 호출로)"""
@@ -155,6 +175,9 @@ class KoreaInvestClient:
         params = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
         res = self._request_with_retry("GET", url, headers=headers, params=params)
         output = res.json()["output"]
+        # 종목명 캐시에 자동 저장
+        if "hts_kor_isnm" in output and code not in self._stock_name_cache:
+            self._stock_name_cache[code] = output["hts_kor_isnm"]
         return {
             "current_price": int(output["stck_prpr"]),
             "current_volume": int(output["acml_vol"]),
@@ -306,8 +329,8 @@ class KoreaInvestClient:
                 result[stock["pdno"]] = {
                     "name": stock["prdt_name"],
                     "qty": qty,
-                    "buy_price": int(stock.get("pchs_avg_pric", 0)),
-                    "current_price": int(stock.get("prpr", 0)),
+                    "buy_price": int(float(stock.get("pchs_avg_pric", 0))),
+                    "current_price": int(float(stock.get("prpr", 0))),
                     "profit_rate": float(stock.get("evlu_pfls_rt", 0)),
                 }
         return result
@@ -336,3 +359,55 @@ class KoreaInvestClient:
             "profit_loss": int(ev.get("evlu_pfls_smtl_amt", 0)),
             "total_eval": int(ev.get("tot_evlu_amt", 0)),
         }
+
+    def get_daily_orders(self) -> list[dict]:
+        """당일 체결 내역 조회 (실제 체결가, 수수료, 세금 포함)
+
+        Returns:
+            [{code, name, side, qty, price, amount, fee, tax, time}, ...]
+        """
+        url = f"{self.url_base}/uapi/domestic-stock/v1/trading/inquire-daily-ccld"
+        today = datetime.datetime.now().strftime("%Y%m%d")
+        headers = self._headers("TTTC0081R")
+        params = {
+            "CANO": self.cano,
+            "ACNT_PRDT_CD": self.acnt_prdt_cd,
+            "INQR_STRT_DT": today,
+            "INQR_END_DT": today,
+            "SLL_BUY_DVSN_CD": "00",  # 전체
+            "INQR_DVSN": "00",        # 역순
+            "PDNO": "",
+            "CCLD_DVSN": "01",        # 체결만
+            "ORD_GNO_BRNO": "",
+            "ODNO": "",
+            "INQR_DVSN_3": "00",      # 전체
+            "INQR_DVSN_1": "",
+            "CTX_AREA_FK100": "",
+            "CTX_AREA_NK100": "",
+        }
+        try:
+            res = self._request_with_retry("GET", url, headers=headers, params=params)
+            result = []
+            for item in res.json().get("output1", []):
+                qty = int(item.get("tot_ccld_qty", 0))
+                if qty <= 0:
+                    continue
+                code = item.get("pdno", "")
+                name = item.get("prdt_name", code)
+                # 종목명 캐시 저장
+                if name and code not in self._stock_name_cache:
+                    self._stock_name_cache[code] = name
+                result.append({
+                    "code": code,
+                    "name": name,
+                    "side": "매수" if item.get("sll_buy_dvsn_cd") == "02" else "매도",
+                    "qty": qty,
+                    "price": int(float(item.get("avg_prvs", 0))),   # 평균 체결가
+                    "amount": int(float(item.get("tot_ccld_amt", 0))),  # 총 체결금액
+                    "time": item.get("ord_tmd", ""),
+                })
+            return result
+        except Exception as e:
+            logger.error("[API] 체결 내역 조회 실패: %s", e)
+            return []
+

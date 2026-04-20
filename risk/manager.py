@@ -1,8 +1,9 @@
 """
-리스크 관리 모듈 — 강화 버전 v2
+리스크 관리 모듈 — v3
 - 손절/익절 자동 처리
 - 트레일링 스톱 (고점 추적, 고점 대비 N% 하락 시 매도)
-- 변동성 기반 손절가 (시가 - 전일변동폭 × 계수)
+- 변동성 기반 손절가 (시가 - 전일변동폭 × 계수) — 완화된 계수
+- 트레일링 발동 최소 고점 조건 (TRAILING_MIN_PEAK)
 - 일일 최대 손실 제한
 """
 import logging
@@ -12,15 +13,16 @@ logger = logging.getLogger(__name__)
 
 
 class RiskManager:
-    """리스크 관리 (트레일링 스톱 + 변동성 손절 포함)"""
+    """리스크 관리 (트레일링 스톱 + 변동성 손절 포함) v3"""
 
     def __init__(self, config: dict, client: KoreaInvestClient):
         self.client = client
-        self.stop_loss = config.get("STOP_LOSS", -0.03)             # -3%
-        self.take_profit = config.get("TAKE_PROFIT", 0.05)          # +5%
-        self.trailing_stop = config.get("TRAILING_STOP", -0.02)     # 고점 대비 -2%
-        self.max_daily_loss = config.get("MAX_DAILY_LOSS", -0.05)   # -5%
-        self.vol_stop_factor = config.get("VOLATILITY_STOP_FACTOR", 0.2)
+        self.stop_loss = config.get("STOP_LOSS", -0.03)                # -3%
+        self.take_profit = config.get("TAKE_PROFIT", 0.05)             # +5%
+        self.trailing_stop = config.get("TRAILING_STOP", -0.025)       # 고점 대비 -2.5%
+        self.trailing_min_peak = config.get("TRAILING_MIN_PEAK", 0.02) # 최소 고점 2%
+        self.max_daily_loss = config.get("MAX_DAILY_LOSS", -0.05)      # -5%
+        self.vol_stop_factor = config.get("VOLATILITY_STOP_FACTOR", 0.5)
         self.initial_total = 0
         self._daily_loss_triggered = False
 
@@ -51,12 +53,14 @@ class RiskManager:
             vol_range = market_data["prev_high"] - market_data["prev_low"]
             vol_stop = market_data["today_open"] - vol_range * self.vol_stop_factor
             self._volatility_stops[code] = vol_stop
+            name = self.client.get_stock_name(code)
             logger.info(
-                "[리스크] %s 트레일링+변동성 손절 시작 (변동성 손절가: %s원)",
-                code, f"{vol_stop:,.0f}"
+                "[리스크] %s(%s) 트레일링+변동성 손절 시작 (변동성 손절가: %s원)",
+                name, code, f"{vol_stop:,.0f}"
             )
         else:
-            logger.info("[리스크] %s 트레일링 스톱 추적 시작", code)
+            name = self.client.get_stock_name(code)
+            logger.info("[리스크] %s(%s) 트레일링 스톱 추적 시작", name, code)
 
     def unregister(self, code: str):
         """종목 매도 후 추적 기록 제거"""
@@ -90,10 +94,10 @@ class RiskManager:
         우선순위:
         1. 고정 손절 (-3%): 가장 긴급한 방어
         2. 변동성 기반 손절: 현재가 < 변동성 손절가
-        3. 트레일링 스톱: 고점 대비 -2% 하락
+        3. 트레일링 스톱: 고점(≥2%) 대비 -2.5% 하락
         4. 고정 익절 (+5%): 트레일링 미등록 종목용 백업
 
-        Returns: [{"code": str, "qty": int, "reason": str}, ...]
+        Returns: [{"code": str, "qty": int, "reason": str, "name": str}, ...]
         """
         sell_targets = []
         try:
@@ -101,17 +105,19 @@ class RiskManager:
             for code, info in stocks.items():
                 profit_rate = info["profit_rate"] / 100  # API는 %단위
                 current_price = info["current_price"]
+                stock_name = info["name"]
 
                 # ── 1. 고정 손절 체크 (최우선) ──
                 if profit_rate <= self.stop_loss:
                     sell_targets.append({
                         "code": code,
                         "qty": info["qty"],
+                        "name": stock_name,
                         "reason": f"손절 ({profit_rate:.2%})",
                     })
                     logger.warning(
                         "[리스크] 손절 대상: %s (%s) 수익률 %.2f%%",
-                        info["name"], code, profit_rate * 100
+                        stock_name, code, profit_rate * 100
                     )
                     continue
 
@@ -122,6 +128,7 @@ class RiskManager:
                         sell_targets.append({
                             "code": code,
                             "qty": info["qty"],
+                            "name": stock_name,
                             "reason": (
                                 f"변동성 손절 "
                                 f"(현재 {current_price:,} ≤ 손절가 {vol_stop:,.0f})"
@@ -129,7 +136,7 @@ class RiskManager:
                         })
                         logger.warning(
                             "[리스크] 변동성 손절: %s (%s) 현재가 %s ≤ %s",
-                            info["name"], code,
+                            stock_name, code,
                             f"{current_price:,}", f"{vol_stop:,.0f}"
                         )
                         continue
@@ -145,13 +152,14 @@ class RiskManager:
 
                     peak = self._peak_profit_rate[code]
 
-                    # 트레일링 발동 조건: 고점이 1% 이상이었을 때
-                    if peak >= 0.01:
+                    # 트레일링 발동 조건: 고점이 trailing_min_peak 이상이었을 때
+                    if peak >= self.trailing_min_peak:
                         drop_from_peak = profit_rate - peak
                         if drop_from_peak <= self.trailing_stop:
                             sell_targets.append({
                                 "code": code,
                                 "qty": info["qty"],
+                                "name": stock_name,
                                 "reason": (
                                     f"트레일링 스톱 "
                                     f"(고점 {peak:.2%} → 현재 {profit_rate:.2%}, "
@@ -160,7 +168,7 @@ class RiskManager:
                             })
                             logger.info(
                                 "[리스크] 트레일링 스톱: %s (%s) 고점 %.2f%% → %.2f%%",
-                                info["name"], code, peak * 100, profit_rate * 100
+                                stock_name, code, peak * 100, profit_rate * 100
                             )
                             continue
 
@@ -170,11 +178,12 @@ class RiskManager:
                         sell_targets.append({
                             "code": code,
                             "qty": info["qty"],
+                            "name": stock_name,
                             "reason": f"익절 ({profit_rate:.2%})",
                         })
                         logger.info(
                             "[리스크] 익절 대상: %s (%s) 수익률 %.2f%%",
-                            info["name"], code, profit_rate * 100
+                            stock_name, code, profit_rate * 100
                         )
 
         except Exception as e:
