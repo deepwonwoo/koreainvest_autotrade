@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """
-한국투자증권 주식 자동매매 프로그램 — v4
+한국투자증권 주식 자동매매 프로그램 — v4.1
+
+v4.1 개선사항:
+- 장마감 조건부 매도/이월 (수익 종목 이월, 손실만 매도)
+- 체결 조회 API 추가 (실제 체결가 기반 손익 기록)
+- 학습 로깅 강화 (session_config, portfolio_snapshot, buy_fail, eod_decision)
+- 매수 시간 확대 (09:10~15:00)
+- 매도 시 실제 현재가 기록 (price=0 문제 해결)
+- 모든 알림에 종목명 표시 + 매수/매도 가격/금액 표시
 
 v4 개선사항 (4/20 버그 수정):
 - 매수 실패 쿨다운 (30분) + 최대 재시도 3회 (무한 재시도 방지)
 - 잔액 부족 시 매수 루프 스킵 (잔액 < 50,000원)
-- 장 초반 매수 금지 (BUY_START_MINUTE, 기본 15분)
-- 시가 대비 상한 5% → 7% (진짜 상승 추세 포착)
+- 장 초반 매수 금지 (BUY_START_MINUTE)
 - 종목명 표시 버그 수정
 
 v3 개선사항:
 - 모든 알림에 종목명 표시 (코드 대신 '한국전력(015760)')
 - 최소 돌파 강도 필터 (가짜 돌파 방지)
-- 매수 마감 시간 (14시 이후 신규 매수 금지)
 - 변동성 손절 완화 (계수 0.5)
 - 트레일링 발동 조건 상향 (최소 고점 2%)
-- 트레일링/손절 매도 종목 모두 재매수 방지
 - 학습 데이터 JSONL 기록 (매매 지표 전수 기록)
 """
 import time
@@ -99,7 +104,7 @@ def run():
     target_buy_count = config.get("TARGET_BUY_COUNT", 3)
 
     scan_interval = config.get("SCAN_INTERVAL", 5)
-    status_interval = config.get("STATUS_REPORT_INTERVAL", 60)  # 분
+    status_interval = config.get("STATUS_REPORT_INTERVAL", 30)  # 분
 
     bought_list: list[str] = []   # 오늘 매수 완료 종목
     sold_today: set[str] = set()  # 당일 매도 종목 (재매수 방지)
@@ -189,33 +194,65 @@ def run():
             t_sell = t_now.replace(hour=15, minute=20, second=0, microsecond=0)
             t_exit = t_now.replace(hour=15, minute=30, second=0, microsecond=0)
 
-            # ── 09:00~09:05 : 전일 잔여 종목 매도 ──
+            # ── 09:00~09:05 : 전일 이월 종목 스마트 관리 (v4.2) ──
             if t_open < t_now < t_start and not soldout:
-                notifier.send("🔄 전일 잔여 종목 매도 시작")
+                notifier.send("🔄 전일 이월 종목 스마트 처리 시작")
                 stock_dict = client.get_stock_balance()
                 sold_count = 0
+                hold_count = 0
                 for sym, info in stock_dict.items():
+                    stock_name = info.get("name", sym)
+                    current = client.get_current_price(sym)
+                    buy_price = info.get("buy_price", 0)
+                    gap = (current - buy_price) / buy_price if buy_price > 0 else 0
+
+                    # v4.2: 갭 상승 종목은 트레일링 유지
+                    if gap >= 0.02:  # +2% 이상 갭 상승
+                        reason = f"이월유지 (갭 상승 {gap:.1%}, 트레일링 관리)"
+                        hold_count += 1
+                        notifier.send(
+                            f"  📦 {stock_name}: {reason}"
+                        )
+                        analytics.record_eod_decision(
+                            sym, stock_name, "hold", gap, reason
+                        )
+                        # 트레일링 유지 — 매도 안 함
+                        continue
+                    elif gap < -0.01:  # -1% 이하 갭 하락
+                        reason = f"이월매도 (갭 하락 {gap:.1%})"
+                    else:  # 보합
+                        reason = f"이월매도 (보합 {gap:.1%})"
+
                     result = client.sell(sym, info["qty"])
                     if result:
-                        recorder.record(sym, info["name"], "매도",
-                                        info["qty"], info["current_price"], "전일잔여")
+                        notifier.send(
+                            f"  🔴 {reason}: {stock_name} "
+                            f"{info['qty']}주 @ {current:,}원"
+                        )
+                        recorder.record(sym, stock_name, "매도",
+                                        info["qty"], current, reason)
                         today_trades.append({
                             "action": "매도", "code": sym,
-                            "name": info["name"], "qty": info["qty"],
-                            "price": info["current_price"], "reason": "전일잔여",
+                            "name": stock_name, "qty": info["qty"],
+                            "price": current, "reason": reason,
                         })
+                        analytics.record_sell(
+                            sym, stock_name, info["qty"],
+                            current, reason
+                        )
                         risk_mgr.unregister(sym)
+                        if sym in bought_list:
+                            bought_list.remove(sym)
                         sold_count += 1
                 soldout = True
-                bought_list.clear()
                 strategy.clear_cache()
                 time.sleep(2)
                 total_cash = client.get_balance()
                 remaining_slots = target_buy_count - len(bought_list)
                 buy_amount = total_cash // remaining_slots if remaining_slots > 0 else 0
                 notifier.send(
-                    f"✅ 전일 잔여 매도 완료 ({sold_count}건) — "
-                    f"현금: {total_cash:,}원"
+                    f"✅ 이월 처리 완료 — 매도 {sold_count}건 / 유지 {hold_count}건\n"
+                    f"  💵 현금: {total_cash:,}원"
                 )
 
             # ── 09:05~15:20 : 매수 + 리스크 관리 ──
@@ -234,25 +271,29 @@ def run():
                 for target in sell_targets:
                     code = target["code"]
                     stock_name = target.get("name", client.get_stock_name(code))
+                    sell_price = client.get_current_price(code)  # 매도 직전 현재가
                     result = client.sell(code, target["qty"])
                     if result:
                         notifier.send(
                             f"🛑 {target['reason']}: "
-                            f"{stock_name}({code}) {target['qty']}주"
+                            f"{stock_name} {target['qty']}주 @ {sell_price:,}원"
                         )
                         recorder.record(
                             code, stock_name, "매도",
-                            target["qty"], 0, target["reason"]
+                            target["qty"], sell_price, target["reason"]
                         )
                         today_trades.append({
                             "action": "매도", "code": code,
                             "name": stock_name, "qty": target["qty"],
-                            "price": 0, "reason": target["reason"],
+                            "price": sell_price, "reason": target["reason"],
                         })
-                        # 학습 데이터 기록
+                        # 학습 데이터 기록 (매도 현재가 + 손익률)
+                        buy_data = analytics._buy_records.get(code, {})
+                        buy_price = buy_data.get("price", 0)
+                        profit_rate = (sell_price - buy_price) / buy_price if buy_price > 0 else 0
                         analytics.record_sell(
-                            code, stock_name, target["qty"], 0,
-                            target["reason"]
+                            code, stock_name, target["qty"], sell_price,
+                            target["reason"], profit_rate
                         )
                         if code in bought_list:
                             bought_list.remove(code)
@@ -299,15 +340,33 @@ def run():
                             buy_qty = strategy.calculate_buy_qty(
                                 sym, buy_amount, current_price
                             )
-                            # 종목당 예산으로 1주도 못 사면 잔여 현금 전체로 재시도
+                            # 종목당 예산으로 1주도 못 사면 잔여 현금으로 1주 매수 시도
+                            # (SK하이닉스 110만원 등 고가주: 자금 부족 시 자연스럽게 스킵)
                             if buy_qty == 0 and current_price <= total_cash:
                                 buy_qty = strategy.calculate_buy_qty(
                                     sym, total_cash, current_price
                                 )
                             if buy_qty > 0:
+                                # v4.2: 매수가능수량 사전 검증
+                                buyable = client.get_buyable_qty(sym, current_price)
+                                if buyable == 0:
+                                    logger.info(
+                                        "[매수 스킵] %s: 매수가능수량 0 (사전검증)",
+                                        stock_name
+                                    )
+                                    analytics.record_buy_fail(
+                                        sym, stock_name, "매수가능수량 0 (사전검증)",
+                                        total_cash, current_price, buy_qty, 0
+                                    )
+                                    continue
+                                if buyable > 0:
+                                    buy_qty = min(buy_qty, buyable)
+
+                                buy_total = buy_qty * current_price
                                 notifier.send(
-                                    f"📈 매수 시도: {stock_name}({sym}) "
-                                    f"{buy_qty}주 (현재가 {current_price:,}원)\n"
+                                    f"📈 매수 시도: {stock_name} "
+                                    f"{buy_qty}주 × {current_price:,}원 "
+                                    f"= {buy_total:,}원\n"
                                     f"  → {result['reason']}"
                                 )
                                 buy_result = client.buy(sym, buy_qty)
@@ -339,6 +398,11 @@ def run():
                                     total_cash = client.get_balance()
                                     remaining_slots = target_buy_count - len(bought_list)
                                     buy_amount = total_cash // remaining_slots if remaining_slots > 0 else 0
+                                    notifier.send(
+                                        f"✅ 매수 완료: {stock_name} {buy_qty}주\n"
+                                        f"  💵 잔여 현금: {total_cash:,}원 "
+                                        f"| 남은 슬롯: {remaining_slots}"
+                                    )
                                     # 매수 성공 → 실패 트래커 초기화
                                     buy_fail_tracker.pop(sym, None)
                                 else:
@@ -393,15 +457,18 @@ def run():
                         client, risk_mgr, notifier,
                         t_now, today_trades
                     )
-                    # v4.1: 포트폴리오 스냅샷 학습 데이터
+                    # v4.2: 포트폴리오 스냅샷 + KOSPI 지수 학습 데이터
                     try:
                         snap_dict = client.get_stock_balance()
+                        kospi = client.get_kospi_index()
                         if snap_dict:
                             analytics.record_portfolio_snapshot(
                                 snap_dict,
                                 risk_mgr._peak_profit_rate,
                                 risk_mgr._volatility_stops,
                             )
+                        if kospi:
+                            analytics.record_market_context(kospi)
                     except Exception:
                         pass
                     time.sleep(3)
@@ -537,7 +604,7 @@ def _send_status_report(client, risk_mgr, notifier, t_now, today_trades):
 
 
 def _send_daily_report(client, risk_mgr, notifier, today_trades, analytics):
-    """장 마감 후 상세 일일 리포트 (v4.1: 체결 내역 포함)"""
+    """장 마감 후 상세 일일 리포트 (v4.2: 체결 내역 + 실현 손익)"""
     try:
         ev = client.get_total_evaluation()
         cash = client.get_balance()
@@ -548,6 +615,13 @@ def _send_daily_report(client, risk_mgr, notifier, today_trades, analytics):
             daily_orders = client.get_daily_orders()
         except Exception as e:
             logger.warning("체결 내역 조회 실패 (리포트 계속): %s", e)
+
+        # v4.2: 실현 손익 조회
+        realized = {}
+        try:
+            realized = client.get_realized_pnl()
+        except Exception as e:
+            logger.warning("실현 손익 조회 실패: %s", e)
 
         day_pnl = ev["total_eval"] - risk_mgr.initial_total
         day_pnl_pct = (
@@ -567,6 +641,14 @@ def _send_daily_report(client, risk_mgr, notifier, today_trades, analytics):
             f"💵 현금 잔고: {cash:,}원",
             f"📝 매매 횟수: 매수 {buy_count}건 / 매도 {sell_count}건",
         ]
+
+        # v4.2: 실현 손익 표시
+        if realized:
+            rpnl = realized.get("realized_pnl", 0)
+            rpnl_icon = "💰" if rpnl >= 0 else "💸"
+            lines.append(
+                f"{rpnl_icon} 실현 손익 (세후): {rpnl:+,}원"
+            )
 
         # 매매 내역 상세
         if today_trades:
