@@ -284,8 +284,28 @@ class TradeAnalytics:
         }
         self._append(record)
 
+    def record_market_context(self, kospi: dict):
+        """v4.2: KOSPI 지수 등 시장 컨텍스트 기록"""
+        record = {
+            "event": "market_context",
+            "timestamp": datetime.datetime.now().isoformat(),
+            "kospi_index": kospi.get("index", 0),
+            "kospi_change": kospi.get("change", 0),
+            "kospi_change_rate": kospi.get("change_rate", 0),
+            "kospi_volume": kospi.get("volume", 0),
+        }
+        self._append(record)
+
     def _append(self, record: dict):
         """JSONL 파일에 한 줄 추가"""
+        # 매수 기록 추적 (매도 시 손익률 계산용)
+        if record.get("event") == "buy":
+            code = record.get("code", "")
+            if code:
+                self._buy_records[code] = {
+                    "price": record.get("price", 0),
+                    "qty": record.get("qty", 0),
+                }
         try:
             with open(self.filepath, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -293,3 +313,4 @@ class TradeAnalytics:
             logging.getLogger(__name__).error(
                 "[학습 데이터] 기록 실패: %s", e
             )
+

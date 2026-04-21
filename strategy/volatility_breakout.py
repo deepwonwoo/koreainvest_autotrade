@@ -1,5 +1,5 @@
 """
-변동성 돌파 전략 (Volatility Breakout Strategy) — v4
+변동성 돌파 전략 (Volatility Breakout Strategy) — v4.2
 
 핵심 공식: 목표가 = 시가 + (전일 고가 - 전일 저가) × K
 
@@ -9,8 +9,9 @@
 3. 거래량 필터: 시간 보정 거래량 ≥ 전일 거래량 × N배
 4. 5일 이동평균 추세: 현재가 > 5일 MA
 5. 시가 대비 상한: 시가 대비 +X% 이상 급등 시 매수 금지
-6. 매수 마감 시간: BUY_CUTOFF_HOUR 이후 신규 매수 금지
-7. 장 초반 매수 금지: 09:00 + BUY_START_MINUTE 후부터 매수 허용
+6. 호가 스프레드: 매수/매도 호가 차이 > N% 이면 유동성 부족으로 매수 금지 (v4.2)
+7. 매수 마감 시간: BUY_CUTOFF_HOUR 이후 신규 매수 금지
+8. 장 초반 매수 금지: 09:00 + BUY_START_MINUTE 후부터 매수 허용
 
 v4 개선:
 - 장 초반 매수 금지 (BUY_START_MINUTE, 기본 15분)
@@ -41,6 +42,7 @@ class VolatilityBreakoutStrategy:
         self.buy_cutoff_hour = config.get("BUY_CUTOFF_HOUR", 14)
         self.buy_start_minute = config.get("BUY_START_MINUTE", 15)
         self._market_data_ttl = config.get("MARKET_DATA_TTL", 300)  # 5분
+        self.max_spread_rate = config.get("MAX_SPREAD_RATE", 0.005)  # 호가 스프레드 0.5%
 
         self._target_cache: dict[str, float] = {}
         # TTL 기반 캐시: {code: (data_dict, cached_timestamp)}
@@ -94,8 +96,9 @@ class VolatilityBreakoutStrategy:
                     "details": {}, "price": 0,
                 }
 
-            target = self.get_target_price(code)
+            # 현재가를 먼저 조회 (종목명 캐시도 함께 저장됨)
             current = self.client.get_current_price(code)
+            target = self.get_target_price(code)
 
             # ── 필터 1: 변동성 돌파 (가장 빈번한 거부 → 먼저 체크) ──
             if current <= target:
@@ -183,15 +186,39 @@ class VolatilityBreakoutStrategy:
                         "details": details, "price": current,
                     }
 
+            # ── 필터 6: 호가 스프레드 (유동성 체크, v4.2) ──
+            try:
+                asking = self.client.get_asking_price(code)
+                if asking:
+                    details["spread_rate"] = asking.get("spread_rate", 0)
+                    details["bid_ask_ratio"] = asking.get("bid_ask_ratio", 0)
+                    details["bid1_qty"] = asking.get("bid1_qty", 0)
+                    details["ask1_qty"] = asking.get("ask1_qty", 0)
+                    if asking.get("spread_rate", 0) > self.max_spread_rate:
+                        name = self.client.get_stock_name(code)
+                        return {
+                            "signal": False,
+                            "reason": (
+                                f"호가 스프레드 과대 "
+                                f"({name} {asking['spread_rate']:.2%} > {self.max_spread_rate:.1%})"
+                            ),
+                            "details": details, "price": current,
+                        }
+            except Exception:
+                pass  # 호가 조회 실패 시 필터 스킵 (매수 기회 놓치지 않음)
+
             # ── 모든 필터 통과: 매수 신호! ──
             name = self.client.get_stock_name(code)
             logger.info(
                 "[매수 신호] %s(%s): 현재가 %s > 목표가 %s (+%.2f%%), "
-                "거래량 %.1fx, MA5 %s, 시가대비 +%.1f%%",
+                "거래량 %.1fx, MA5 %s, 시가대비 +%.1f%%, "
+                "스프레드 %.2f%%, 매수세 %.1f",
                 name, code, f"{current:,}", f"{target:,.0f}",
                 breakout_strength * 100,
                 details["volume_ratio"], f"{market['ma5']:,.0f}",
-                details["rise_from_open"] * 100
+                details["rise_from_open"] * 100,
+                details.get("spread_rate", 0) * 100,
+                details.get("bid_ask_ratio", 0),
             )
             return {
                 "signal": True,

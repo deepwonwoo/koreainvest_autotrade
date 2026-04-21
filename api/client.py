@@ -411,3 +411,144 @@ class KoreaInvestClient:
             logger.error("[API] 체결 내역 조회 실패: %s", e)
             return []
 
+    # ── v4.2 신규 API ──
+
+    def get_asking_price(self, code: str) -> dict:
+        """호가 잔량 조회 (매수/매도 호가 및 잔량)
+
+        Returns:
+            {bid1_price, bid1_qty, ask1_price, ask1_qty,
+             total_bid_qty, total_ask_qty, spread_rate, bid_ask_ratio}
+        """
+        url = f"{self.url_base}/uapi/domestic-stock/v1/quotations/inquire-asking-price-exp-ccn"
+        headers = self._headers("FHKST01010200")
+        params = {
+            "FID_COND_MRKT_DIV_CODE": "J",
+            "FID_INPUT_ISCD": code,
+        }
+        try:
+            res = self._request_with_retry("GET", url, headers=headers, params=params)
+            data = res.json().get("output1", {})
+
+            bid1 = int(data.get("bidp1", 0))   # 매수 1호가
+            ask1 = int(data.get("askp1", 0))   # 매도 1호가
+            bid1_qty = int(data.get("bidp_rsqn1", 0))
+            ask1_qty = int(data.get("askp_rsqn1", 0))
+            total_bid = int(data.get("total_bidp_rsqn", 0))
+            total_ask = int(data.get("total_askp_rsqn", 0))
+
+            spread_rate = (ask1 - bid1) / bid1 if bid1 > 0 else 999
+            bid_ask_ratio = total_bid / total_ask if total_ask > 0 else 0
+
+            return {
+                "bid1_price": bid1, "bid1_qty": bid1_qty,
+                "ask1_price": ask1, "ask1_qty": ask1_qty,
+                "total_bid_qty": total_bid, "total_ask_qty": total_ask,
+                "spread_rate": round(spread_rate, 4),
+                "bid_ask_ratio": round(bid_ask_ratio, 2),
+            }
+        except Exception as e:
+            logger.error("[API] 호가 조회 실패 %s: %s", code, e)
+            return {}
+
+    def get_buyable_qty(self, code: str, price: int) -> int:
+        """매수가능수량 조회 (매수 전 사전 검증용)
+
+        Returns:
+            미수 없는 매수가능수량 (0이면 매수 불가)
+        """
+        url = f"{self.url_base}/uapi/domestic-stock/v1/trading/inquire-psbl-order"
+        headers = self._headers("TTTC8908R")
+        params = {
+            "CANO": self.cano,
+            "ACNT_PRDT_CD": self.acnt_prdt_cd,
+            "PDNO": code,
+            "ORD_UNPR": str(price),
+            "ORD_DVSN": "01",              # 시장가
+            "CMA_EVLU_AMT_ICLD_YN": "N",
+            "OVRS_ICLD_YN": "N",
+        }
+        try:
+            res = self._request_with_retry("GET", url, headers=headers, params=params)
+            data = res.json().get("output", {})
+            qty = int(data.get("nrcvb_buy_qty", 0))  # 미수없는 매수수량
+            return qty
+        except Exception as e:
+            logger.warning("[API] 매수가능수량 조회 실패 %s: %s", code, e)
+            return -1  # -1이면 조회 실패 → 기존 로직 fallback
+
+    def get_realized_pnl(self) -> dict:
+        """당일 실현 손익 조회 (수수료/세금 차감 후)
+
+        Returns:
+            {realized_pnl, total_fee, total_tax, sell_amount, buy_amount}
+        """
+        url = f"{self.url_base}/uapi/domestic-stock/v1/trading/inquire-balance-rlz-pl"
+        headers = self._headers("TTTC8494R")
+        params = {
+            "CANO": self.cano,
+            "ACNT_PRDT_CD": self.acnt_prdt_cd,
+            "AFHR_FLPR_YN": "N",
+            "OFL_YN": "",
+            "INQR_DVSN": "00",
+            "UNPR_DVSN": "01",
+            "FUND_STTL_ICLD_YN": "N",
+            "FNCG_AMT_AUTO_RDPT_YN": "N",
+            "PRCS_DVSN": "00",
+            "COST_ICLD_YN": "Y",
+            "CTX_AREA_FK100": "",
+            "CTX_AREA_NK100": "",
+        }
+        try:
+            res = self._request_with_retry("GET", url, headers=headers, params=params)
+            items = res.json().get("output1", [])
+            realized_pnl = 0
+            total_fee = 0
+            total_tax = 0
+            sell_amount = 0
+            buy_amount = 0
+            for item in items:
+                qty = int(item.get("bfdy_sll_qty", 0))
+                if qty <= 0:
+                    continue
+                realized_pnl += int(item.get("rlzt_pfls", 0))
+                sell_amount += int(float(item.get("sll_amt", 0)))
+                buy_amount += int(float(item.get("pchs_amt", 0)))
+            # output2 합계
+            summary = res.json().get("output2", [{}])
+            if summary:
+                s = summary[0] if isinstance(summary, list) else summary
+                realized_pnl = int(s.get("rlzt_pfls_smtl_amt", realized_pnl))
+            return {
+                "realized_pnl": realized_pnl,
+                "sell_amount": sell_amount,
+                "buy_amount": buy_amount,
+            }
+        except Exception as e:
+            logger.warning("[API] 실현 손익 조회 실패: %s", e)
+            return {}
+
+    def get_kospi_index(self) -> dict:
+        """KOSPI 지수 현재가 조회
+
+        Returns:
+            {index, change, change_rate, volume}
+        """
+        url = f"{self.url_base}/uapi/domestic-stock/v1/quotations/inquire-index-price"
+        headers = self._headers("FHPUP02100000")
+        params = {
+            "FID_COND_MRKT_DIV_CODE": "U",
+            "FID_INPUT_ISCD": "0001",  # KOSPI
+        }
+        try:
+            res = self._request_with_retry("GET", url, headers=headers, params=params)
+            data = res.json().get("output", {})
+            return {
+                "index": float(data.get("bstp_nmix_prpr", 0)),
+                "change": float(data.get("bstp_nmix_prdy_vrss", 0)),
+                "change_rate": float(data.get("bstp_nmix_prdy_ctrt", 0)),
+                "volume": int(data.get("acml_vol", 0)),
+            }
+        except Exception as e:
+            logger.warning("[API] KOSPI 지수 조회 실패: %s", e)
+            return {}
