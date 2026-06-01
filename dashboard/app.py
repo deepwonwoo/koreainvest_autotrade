@@ -1,74 +1,58 @@
 """
-Flask 기반 실시간 웹 대시보드
+대시보드 v2 — 상태파일 기반(라이브 API 호출/키 노출 0).
+trader가 남긴 state/positions.json, decision.json, journal/trades.csv 를 읽어 표시.
+실행: python dashboard/app.py  → http://<이PC IP>:5000
+보안: 집 네트워크(LAN) 노출. 외부 인터넷에 포트포워딩하지 말 것.
 """
-import os
-import datetime
-import yaml
-from flask import Flask, render_template, jsonify
-# Flask 앱이 부모 폴더의 API 모듈을 읽을 수 있도록 경로 추가
-import sys
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from api.client import KoreaInvestClient
+from __future__ import annotations
 
+import csv
+import json
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template
+
+ROOT = Path(__file__).resolve().parents[1]
 app = Flask(__name__)
 
-# 전역 클라이언트 캐시
-_client = None
 
-def get_client():
-    global _client
-    if _client is None:
-        try:
-            config_path = os.path.join(os.path.dirname(__file__), '..', 'config.yaml')
-            with open(config_path, encoding='UTF-8') as f:
-                config = yaml.safe_load(f)
-            _client = KoreaInvestClient(config)
-        except Exception as e:
-            app.logger.error("API Client 로드 실패: %s", e)
-    return _client
-
-@app.route('/')
-def index():
-    return render_template('index.html')
-
-@app.route('/api/status')
-def get_status():
-    """현재 계좌 및 프로그램 상태 반환"""
-    client = get_client()
-    if not client:
-        return jsonify({"error": "API 설정 오류 (config.yaml 확인 요망)"}), 500
-        
+def _load_json(rel: str, default=None):
+    p = ROOT / rel
+    if not p.exists():
+        return default
     try:
-        # 내 계좌 잔고 및 주식 정보 조회
-        ev = client.get_total_evaluation()
-        cash = client.get_balance()
-        stocks = client.get_stock_balance()
-        
-        # 목록 형태로 변환
-        stock_list = []
-        for code, info in stocks.items():
-            stock_list.append({
-                "code": code,
-                "name": info["name"],
-                "qty": info["qty"],
-                "buy_price": info["buy_price"],
-                "current_price": info["current_price"],
-                "profit_rate": round(info["profit_rate"], 2)
-            })
-            
-        data = {
-            "time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "total_eval": ev["total_eval"],
-            "stock_eval": ev["stock_eval"],
-            "profit_loss": ev["profit_loss"],
-            "cash": cash,
-            "stocks": stock_list
-        }
-        return jsonify(data)
-    except Exception as e:
-        app.logger.error("상태 조회 실패: %s", e)
-        return jsonify({"error": str(e)}), 500
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return default
 
-if __name__ == '__main__':
-    # 대시보드 서버 실행 (포트 5000)
-    app.run(host='0.0.0.0', port=5000, debug=False)
+
+def _recent_trades(n: int = 20) -> list[dict]:
+    p = ROOT / "journal" / "trades.csv"
+    if not p.exists():
+        return []
+    with open(p, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    return rows[-n:][::-1]
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/api/state")
+def state():
+    snap = _load_json("state/positions.json", {}) or {}
+    dec = _load_json("state/decision.json", None)
+    snapshot_market = _load_json("state/market_snapshot.json", {}) or {}
+    return jsonify({
+        "snapshot": snap,
+        "decision": dec,
+        "market": snapshot_market,
+        "trades": _recent_trades(),
+    })
+
+
+if __name__ == "__main__":
+    # 0.0.0.0 = 같은 집 네트워크의 다른 기기(폰/노트북)에서도 접속 가능
+    app.run(host="0.0.0.0", port=5000, debug=False)

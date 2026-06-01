@@ -73,16 +73,50 @@ cp config/secrets.example.yaml config/secrets.yaml   # 그리고 값 입력
 
 ---
 
-## 6. AI(Cowork) 연동 — 선택, 나중에 붙여도 됨
-매일 장전 Claude가 시장을 보고 "오늘은 보수적으로" 같은 판단을 더해줄 수 있습니다.
-- 작동: Cowork 스케줄 작업이 `python main.py collect` 실행 → 결과를 보고 `state/decision.json` 작성.
-- 시스템은 decision.json 의 **노출 하향(보수화)만** 반영(절대 공격적으로 못 키움 = 안전).
-- decision.json 이 없거나 오래되면 자동으로 룰 기반으로 동작. **AI 없이도 완전히 돌아갑니다.**
-- 설정 방법: [scripts/cowork_morning.md](../scripts/cowork_morning.md) 참고.
+## 6. 웹 대시보드 (보유·레짐·손익 한눈에)
+```bash
+python dashboard/app.py        # → http://<이 PC의 IP>:5000
+```
+- 같은 **집 네트워크의 폰/노트북**에서도 `http://<PC IP>:5000` 으로 접속 가능(0.0.0.0 바인딩).
+- 표시: 시장 레짐, 목표 노출, 평가액, 당일손익, 현재 낙폭, 보유종목, 최근 거래, AI 판단.
+- **라이브 API를 호출하지 않고 상태파일만 읽습니다** → 빠르고, 키 노출 없음. (`status`/`dryrun`/`live` 를 한 번 돌려 `state/positions.json` 이 생긴 뒤 의미 있는 값이 표시됨)
+- ⚠️ 보안: 집 네트워크 전용입니다. **공유기에서 외부 인터넷으로 5000포트를 열지(포트포워딩) 마세요.**
 
 ---
 
-## 7. 자주 묻는 것
+## 7. AI(Cowork) 연동 — 선택, 매일 장전 자동 판단
+
+매일 장전 Claude가 시장을 보고 "오늘은 위험하니 노출 낮춰" 같은 판단을 더해줍니다.
+**AI는 위험을 낮추는 것만 가능**하고(절대 공격적으로 못 키움), 실제 주문은 룰 엔진이 합니다.
+
+### 작동 원리
+```
+[매일 08:30 Cowork] python main.py collect   → state/market_snapshot.json
+                    Claude가 스냅샷 읽고 판단 → python main.py decide --exposure ...
+                                              → state/decision.json (노출상한 기록)
+[장중] python main.py dryrun (또는 live)      → 엔진이 decision.json 의 노출을
+                                                '룰보다 낮을 때만' 반영해 체결
+```
+- decision.json 이 없거나 12시간 지나면 자동으로 **룰 기반**으로 복귀. **AI 없이도 완전히 작동합니다.**
+
+### 내가 해야 할 설정 (한 번만)
+1. Windows에서 **Claude Desktop** 실행 (Cowork은 **유료 플랜** Pro/Max 등 필요).
+2. **Cowork → Scheduled Tasks → 새 작업**: 주기 "평일 매일 08:30".
+3. 작업 폴더를 이 프로젝트로 지정.
+4. [scripts/cowork_morning.md](../scripts/cowork_morning.md) 의 `---` 사이 프롬프트를 붙여넣기.
+5. **첫 1회는 수동 실행**해서 `state/decision.json` 이 만들어지는지 확인.
+
+### ⚠️ 중요 — 실행 환경(WSL vs Windows)
+이 프로젝트는 WSL(우분투)에 있고, Cowork은 보통 **Windows 쪽**에서 명령을 실행합니다.
+그래서 Cowork 작업의 명령은 **WSL 안에서 돌도록** 해야 합니다. 둘 중 하나:
+- (권장) 명령 앞에 `wsl` 을 붙이기:
+  `wsl bash -lc "cd ~/koreainvest_autotrade && python3 main.py collect"`
+- 또는 작업을 아예 WSL 터미널 기준으로 실행하도록 설정.
+> 첫 수동 실행 때 이 부분이 제대로 되는지 꼭 확인하세요(가장 흔한 막힘 포인트).
+
+---
+
+## 8. 자주 묻는 것
 - **Q. 실수로 실주문 나가지 않나요?** → `live` + `--i-understand-real-orders` 둘 다 있어야만 주문. 그 외 모드는 주문 코드가 차단됩니다.
 - **Q. 매매를 안 하는데 고장인가요?** → ETF 추세타이밍은 원래 드뭅니다. 추세가 유지되면 계속 보유, 추세가 깨질 때만 매도. 정상입니다.
 - **Q. 전략을 바꾸려면?** → `config/config.yaml` 의 `strategy.mode` 를 `stock_momentum` 으로. 단 백테스트로 먼저 확인하세요.

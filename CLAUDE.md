@@ -12,9 +12,10 @@
 - `kis/client.py` KIS REST(토큰 파일캐시·백오프·**주문 안전장치 enable_orders**) | `kis/endpoints.py` TR_ID 상수
 - `data/history.py` 일봉 수집·캐시(페이지네이션) | `data/indicators.py` 지표
 - `regime/regime.py` 룰 레짐(0~3, 히스테리시스) | `strategy/trend_swing.py` 종목전략 신호
-- `engine/planner.py` 오늘 목표 산출(etf_trend/stock_momentum + decision.json 클램프) | `engine/trader.py` 1회 점검·체결 | `engine/collect.py` 레짐 입력 수집
+- `engine/planner.py` 오늘 목표 산출(etf_trend/stock_momentum + AI decision 클램프) | `engine/trader.py` 1회 점검·체결 | `engine/collect.py` 레짐 입력 수집
+- `agent/schema.py` decision.json 검증·클램프·읽기/쓰기(`main.py decide` CLI가 작성, AID은 **노출 하향만** 반영)
 - `broker/{base,paper,live}.py` 가짜체결↔실주문 동일 인터페이스 | `risk/manager.py` 하드룰 | `notify/discord.py` | `utils/{state,logger}.py`
-- `backtest/{engine,metrics}.py` 동일 전략 함수 재사용 백테스트
+- `backtest/{engine,metrics}.py` 동일 전략 함수 재사용 백테스트 | `dashboard/app.py` 상태파일 기반 웹 대시보드(LAN, 라이브 API 호출 0)
 
 ## 핵심 설계 원칙 (위반 금지)
 1. **AI는 직접 주문하지 않는다.** AI는 `state/decision.json`에 레짐/파라미터만 기록, 실주문은 룰 엔진이 하드 룰 안에서 실행.

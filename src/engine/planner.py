@@ -19,7 +19,7 @@ import logging
 from src.data.history import get_history, build_price_panel
 from src.strategy.trend_swing import compute_signals, select_targets
 from src.regime.regime import confirmed_regime, exposure_for_level
-from src.utils import state
+from src.agent import schema
 
 logger = logging.getLogger(__name__)
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -78,23 +78,18 @@ def _plan_stock_momentum(client, cfg, end) -> dict:
 
 def _apply_ai_decision(plan: dict, cfg: dict) -> dict:
     """state/decision.json 이 신선하면 노출을 '하향만' 반영(안전 클램프)."""
-    dec = state.load_json("decision.json", {})
+    max_age = float(cfg.get("ops", {}).get("decision_max_age_hours", 12))
+    dec = schema.load_decision(max_age)
     if not dec:
         return plan
-    try:
-        ts = dt.datetime.fromisoformat(dec["ts"])
-        age_h = (state.now_kst() - ts).total_seconds() / 3600
-        max_age = float(cfg.get("ops", {}).get("decision_max_age_hours", 12))
-        if age_h > max_age:
-            logger.info("[AI] decision.json 만료(%.1fh) → 룰 기반 유지", age_h)
-            return plan
-        ai_exp = float(dec.get("max_exposure", 1.0))
-        if ai_exp < plan["exposure"]:  # 하향만 허용
-            scale = ai_exp / plan["exposure"] if plan["exposure"] > 0 else 0
-            plan["targets"] = {k: v * scale for k, v in plan["targets"].items()}
-            plan["exposure"] = ai_exp
-            plan["reason"] += f" | AI 보수화 노출→{ai_exp:.0%}({dec.get('reason','')})"
-            logger.info("[AI] 노출 하향 적용 → %.0f%%", ai_exp * 100)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("[AI] decision.json 해석 실패(무시): %s", e)
+    ai_exp = dec["max_exposure"]
+    if ai_exp < plan["exposure"]:  # 하향(보수화)만 허용
+        scale = ai_exp / plan["exposure"] if plan["exposure"] > 0 else 0
+        plan["targets"] = {k: v * scale for k, v in plan["targets"].items()}
+        plan["exposure"] = ai_exp
+        plan["reason"] += f" | AI 보수화 노출→{ai_exp:.0%}({dec['reason']})"
+        logger.info("[AI] 노출 하향 적용 → %.0f%% (decision %sh전)", ai_exp * 100, dec["age_hours"])
+    else:
+        logger.info("[AI] decision 노출(%.0f%%) ≥ 룰(%.0f%%) → 무시(상향 불가)",
+                    ai_exp * 100, plan["exposure"] * 100)
     return plan

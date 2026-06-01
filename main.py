@@ -8,6 +8,7 @@ KIS 자동매매 시스템 — 통합 엔트리.
   python main.py dryrun     # 종이거래(가짜체결, 실주문 0) 1회 점검
   python main.py backtest [START]   # 백테스트 + 리포트
   python main.py collect    # 레짐 입력 데이터 수집(AI/Cowork용 snapshot)
+  python main.py decide --exposure 0.7 --level 2 --reason "..."  # AI가 오늘 노출 기록
   python main.py live  --i-understand-real-orders   # 실주문(명시 플래그 필수)
 
 설계: 하루 한 번 실행 → 1회 점검·체결 후 종료(멱등·재시작가능).
@@ -81,12 +82,28 @@ def cmd_collect(cfg):
     logger.info("market_snapshot.json 저장: 레짐 %s", snap.get("regime_level"))
 
 
+def cmd_decide(args):
+    from src.agent import schema
+    if args.exposure is None:
+        print("사용법: python main.py decide --exposure 0.0~1.0 [--level 0~3] [--reason '...']")
+        sys.exit(2)
+    d = schema.write_decision(max_exposure=args.exposure,
+                              regime_level=args.level if args.level is not None else 1,
+                              reason=args.reason or "", source="cowork")
+    print(f"✅ decision.json 작성: 노출 {d['max_exposure']*100:.0f}% 레짐 {d['regime_level']} "
+          f"(엔진은 룰 노출보다 낮을 때만 반영 = 위험 낮추기 전용)")
+
+
 def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
-    ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "backtest", "collect"])
+    ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "backtest",
+                                     "collect", "decide"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
+    ap.add_argument("--exposure", type=float, help="decide: 목표 노출 0.0~1.0")
+    ap.add_argument("--level", type=int, help="decide: 위험도 0~3")
+    ap.add_argument("--reason", type=str, help="decide: 판단 근거")
     args = ap.parse_args()
 
     setup_logger()
@@ -104,6 +121,8 @@ def main():
         cmd_backtest(cfg, args.start)
     elif args.mode == "collect":
         cmd_collect(cfg)
+    elif args.mode == "decide":
+        cmd_decide(args)
 
 
 if __name__ == "__main__":
