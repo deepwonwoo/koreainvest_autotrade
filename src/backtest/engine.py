@@ -2,10 +2,11 @@
 백테스트 엔진 — 비용 반영 일별 포트폴리오 시뮬레이션.
 
 원칙
-- 전략(trend_swing)·레짐(regime) 신호 함수를 실매매와 동일하게 사용.
+- 실매매와 **동일한** baseline 함수를 사용: rank_candidates · baseline_target_shares ·
+  check_exits · plan_orders. ("검증한 것 = 도는 것")
 - **룩어헤드 제거**: 전일(d-1) 신호로 당일(d) 종가에 체결.
-- **저회전**: N거래일마다만 리밸런스. 단, 레짐이 RISK-OFF(0)로 떨어지면
-  당일 즉시 전량 청산(하락장 빠른 회피 = 손실 방어의 핵심).
+- **저회전**: rebalance_days 마다만 리밸런스. 단, 손절·트레일링은 매일 점검,
+  레짐 RISK-OFF(0) 전환 시 즉시 전량 청산.
 - 비용: 매수 수수료+슬리피지 / 매도 +거래세.
 """
 from __future__ import annotations
@@ -14,8 +15,11 @@ import logging
 
 import pandas as pd
 
-from src.strategy.trend_swing import compute_signals, select_targets
-from src.regime.regime import confirmed_regime, exposure_for_level
+from src.strategy.trend_swing import compute_signals, rank_candidates
+from src.portfolio.sizing import baseline_target_shares
+from src.regime.regime import confirmed_regime, exposure_floor_for_level
+from src.risk.manager import check_exits
+from src.engine.baseline import plan_orders
 
 logger = logging.getLogger(__name__)
 
@@ -42,51 +46,47 @@ def run_backtest(panel: dict[str, pd.DataFrame], index_close: pd.Series, cfg: di
         return {"error": "워밍업 데이터 부족"}
 
     cash = init_cap
-    holdings: dict[str, int] = {}
+    holdings: dict[str, dict] = {}   # code -> {"qty", "avg_price"}
+    peaks: dict[str, float] = {}
     equity_curve, out_dates = [], []
     buy_notional_total = 0.0
     trade_days = 0
     rebal_counter = 0
 
-    def price_on(prices, c):
-        v = prices.get(c)
-        return float(v) if pd.notna(v) else None
-
     for i, d in enumerate(sim_dates):
-        prices = close_df.loc[d]
-        equity = cash + sum((price_on(prices, c) or 0) * q for c, q in holdings.items())
+        row = close_df.loc[d]
+        prices = {c: float(row[c]) for c in close_df.columns if pd.notna(row[c]) and row[c] > 0}
+        equity = cash + sum(prices.get(c, 0.0) * h["qty"] for c, h in holdings.items())
 
         dprev = sim_dates[i - 1] if i >= 1 else d  # 전일 신호(룩어헤드 방지)
-        if use_regime:
-            exposure = exposure_for_level(int(reg.loc[dprev]), cfg)
-        else:
-            exposure = fixed_exposure
+        exposure = exposure_floor_for_level(int(reg.loc[dprev]), cfg) if use_regime else fixed_exposure
 
-        # 리밸런스 시점인지
+        # 매일: 손절·트레일링
+        force_sell = check_exits(holdings, prices, cfg, peaks)
+
         do_rebal = (i == 0) or (rebal_counter % rebal_every == 0)
         rebal_counter += 1
+        force_liquidate = use_regime and exposure <= 0 and bool(holdings)
 
-        # RISK-OFF면 즉시 전량 청산(매일 체크)
-        force_liquidate = use_regime and exposure <= 0 and holdings
-
-        targets: dict[str, float] = {}
+        holdings_qty = {c: h["qty"] for c, h in holdings.items()}
         if force_liquidate:
-            targets = {}
+            target_shares: dict[str, int] = {}
             do_rebal = True
         elif do_rebal and exposure > 0:
-            targets = select_targets(dprev, elig_df.loc[dprev], score_df.loc[dprev],
-                                     exposure, cfg)
+            ranked = rank_candidates(elig_df.loc[dprev], score_df.loc[dprev])
+            target_shares = baseline_target_shares(ranked, prices, exposure, equity, cfg)
+        else:
+            target_shares = holdings_qty  # 비리밸런스일: 보유 유지(손절만 반영)
 
-        if do_rebal:
-            traded = _rebalance(holdings, targets, prices, equity, band,
-                                buy_cost, sell_cost, price_on,
-                                cash_ref := [cash])
-            cash = cash_ref[0]
-            buy_notional_total += traded["buy_notional"]
-            if traded["traded"]:
+        if do_rebal or force_sell:
+            orders = plan_orders(holdings_qty, target_shares, prices, equity, band, force_sell)
+            cash, traded, buy_notional = _apply_orders(holdings, orders, prices, cash,
+                                                       buy_cost, sell_cost)
+            buy_notional_total += buy_notional
+            if traded:
                 trade_days += 1
 
-        equity_after = cash + sum((price_on(prices, c) or 0) * q for c, q in holdings.items())
+        equity_after = cash + sum(prices.get(c, 0.0) * h["qty"] for c, h in holdings.items())
         equity_curve.append(equity_after)
         out_dates.append(d)
 
@@ -102,57 +102,43 @@ def run_backtest(panel: dict[str, pd.DataFrame], index_close: pd.Series, cfg: di
     }
 
 
-def _rebalance(holdings, targets, prices, equity, band, buy_cost, sell_cost,
-               price_on, cash_ref) -> dict:
-    """holdings 를 targets(비중)로 이동. cash_ref=[cash] in/out."""
-    cash = cash_ref[0]
+def _apply_orders(holdings: dict, orders: list, prices: dict, cash: float,
+                  buy_cost: float, sell_cost: float):
+    """주문 리스트를 holdings/cash 에 반영(비용 차감). 매도 먼저(현금 확보)."""
     traded = False
     buy_notional = 0.0
-
-    target_shares: dict[str, int] = {}
-    for c, w in targets.items():
-        p = price_on(prices, c)
-        if p and p > 0:
-            target_shares[c] = int((w * equity) // p)
-
-    # 1) 매도/축소
-    for c, q in list(holdings.items()):
-        p = price_on(prices, c)
-        if p is None:
+    for side, code, qty in orders:
+        if side != "SELL":
             continue
-        tgt = target_shares.get(c, 0)
-        if tgt > 0 and equity > 0:
-            if abs((p * tgt - p * q) / equity) < band:
-                continue
-        if tgt < q:
-            cash += p * (q - tgt) * (1 - sell_cost)
-            if tgt == 0:
-                del holdings[c]
-            else:
-                holdings[c] = tgt
-            traded = True
-
-    # 2) 매수/증대
-    for c, tgt in target_shares.items():
-        p = price_on(prices, c)
-        if p is None or tgt <= 0:
+        p = prices.get(code)
+        if not p:
             continue
-        cur = holdings.get(c, 0)
-        if tgt <= cur:
+        cash += p * qty * (1 - sell_cost)
+        h = holdings.get(code)
+        if h:
+            h["qty"] -= qty
+            if h["qty"] <= 0:
+                del holdings[code]
+        traded = True
+    for side, code, qty in orders:
+        if side != "BUY":
             continue
-        if cur > 0 and equity > 0 and abs((p * tgt - p * cur) / equity) < band:
+        p = prices.get(code)
+        if not p:
             continue
         cost_per = p * (1 + buy_cost)
-        buy_q = min(tgt - cur, int(cash // cost_per))
-        if buy_q <= 0:
+        afford = min(qty, int(cash // cost_per))
+        if afford <= 0:
             continue
-        cash -= p * buy_q * (1 + buy_cost)
-        holdings[c] = cur + buy_q
-        buy_notional += p * buy_q
+        cash -= p * afford * (1 + buy_cost)
+        h = holdings.get(code, {"qty": 0, "avg_price": 0.0})
+        new_qty = h["qty"] + afford
+        h["avg_price"] = (h["avg_price"] * h["qty"] + p * afford) / new_qty
+        h["qty"] = new_qty
+        holdings[code] = h
+        buy_notional += p * afford
         traded = True
-
-    cash_ref[0] = cash
-    return {"traded": traded, "buy_notional": buy_notional}
+    return cash, traded, buy_notional
 
 
 def buy_and_hold(code: str, panel: dict[str, pd.DataFrame], cfg: dict) -> pd.Series:
