@@ -163,6 +163,7 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
                      plan["reason"], trades)
     snap["baseline_targets"] = baseline_shares
     snap["final_targets"] = target_shares
+    state.save_json("positions.json", snap)   # baseline/final 포함해 완전 저장
     dec = state.load_json("decision.json", None)
     if dec:
         journal.archive("decisions.jsonl", dec)
