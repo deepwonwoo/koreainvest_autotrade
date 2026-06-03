@@ -82,7 +82,11 @@ async function load(){
     (s.risk_reasons||[]).forEach(x=>{const e=document.createElement('div');e.className="b";e.textContent="⚠️ "+x;rb.appendChild(e);});
 
     const ai=document.getElementById('aidec');
-    if(d.decision){ai.textContent=`AI decision: 노출상한 ${(d.decision.max_exposure*100).toFixed(0)}% · ${d.decision.reason||''} (${d.decision.source})`;}
+    if(d.decision){
+      const exp=d.decision.target_exposure!=null?d.decision.target_exposure:d.decision.max_exposure;
+      const nt=Object.keys(d.decision.tilts||{}).length, nv=(d.decision.vetoes||[]).length;
+      ai.textContent=`AI: 노출 ${(exp*100).toFixed(0)}% · 틸트${nt} veto${nv} · ${d.decision.reason||''} (${d.decision.source})`;
+    }
     else {ai.textContent="AI decision 없음 → 룰 기반 동작";}
 
     const hb=document.querySelector('#holdings tbody'); hb.innerHTML="";

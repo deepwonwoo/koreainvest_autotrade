@@ -91,7 +91,7 @@ guardrails:
   market_open: "09:00"
   market_close: "15:20"        # 종가 동시호가 직전까지만 신규 주문
   price_max_change_pct: 31.0   # 전일대비 ±31%↑면 시세 글리치로 보고 주문 보류(KR 한도 30%)
-  daily_max_orders: 12         # 하루 총 주문 건수 상한(폭주 방지)
+  daily_max_orders: 20         # 하루 총 주문 건수 상한(폭주 방지). 5종 풀리밸런스 ≤10건 + 여유
   max_order_notional_pct: 0.5  # 단건 주문 ≤ 평가액의 50%
 
 # --- 운영 ---
