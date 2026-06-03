@@ -58,3 +58,25 @@ def baseline_target_shares(ranked_codes: list[str], prices: dict[str, int],
                               int(scfg.get("max_positions", 5)))
     return size_positions(ranked_codes, prices, investable, n,
                           float(rcfg.get("per_name_cap", 0.35)), equity, weights)
+
+
+def apply_sector_cap(target_shares: dict, prices: dict, equity: float,
+                     sectors: dict, max_pct: float) -> dict:
+    """한 섹터 노출이 max_pct(평가액 대비) 초과면, 그 섹터 한계(최소금액) 종목부터
+    제거해 상한 이내로. 종목당상한<섹터상한이라 한계 종목 제거만으로 항상 해소."""
+    if equity <= 0 or max_pct <= 0 or not sectors:
+        return dict(target_shares)
+    out = dict(target_shares)
+    cap = max_pct * equity
+    while True:
+        sect_val: dict[str, float] = {}
+        for c, q in out.items():
+            s = sectors.get(c, "_other")
+            sect_val[s] = sect_val.get(s, 0.0) + prices.get(c, 0) * q
+        over = [s for s, v in sect_val.items() if v > cap]
+        if not over:
+            return out
+        s = over[0]
+        members = [(c, prices.get(c, 0) * out[c]) for c in out if sectors.get(c, "_other") == s]
+        members.sort(key=lambda x: x[1])      # 최소 금액(한계) 먼저
+        del out[members[0][0]]
