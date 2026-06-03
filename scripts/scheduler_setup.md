@@ -7,10 +7,11 @@
 
 | 시각 | 명령 | 하는 일 |
 |------|------|---------|
-| **08:30** | `python main.py live --i-understand-real-orders` | 아침 풀패스(신규매수·리밸런스·손절). decision.json 있으면 AI 반영 |
-| **09:00~15:30 (30분마다)** | `python main.py guard --i-understand-real-orders` | 장중 손절·트레일링·서킷만(매도 전용, 신규매수 없음) |
-| **15:00** | `python main.py guard --i-understand-real-orders` | 마감 전 최종 손절 점검 |
+| **08:30** | (Cowork) `collect` → `decide` | AI가 decision.json 작성 — **주문 없음**(장전이라 OK) |
+| **09:05** | `python main.py live --i-understand-real-orders` | 아침 풀패스(신규매수·리밸런스·손절). **하루 1회만.** decision.json 반영 |
+| **09:30~15:00 (30분마다)** | `python main.py guard --i-understand-real-orders` | 장중 손절·트레일링·서킷(매도 전용, 신규매수 없음) |
 
+> 🔴 **`live` 는 반드시 장 시작(09:00) 후에 실행.** 09:00 이전엔 가드(`is_tradeable_time`)가 실주문을 차단해 **아침 매매가 통째로 안 나간다.** 또 `live` 는 **하루 1회**(09:05)만 — 반복하면 과도한 리밸런스. 반복은 `guard` 만.
 > ⚠️ `--i-understand-real-orders` 는 **충분히 dryrun/guard(PAPER)로 검증한 뒤** 붙인다. 검증 단계에선 `dryrun`/`guard`(플래그 없이).
 
 ## A. Windows 작업 스케줄러 (권장)
@@ -25,17 +26,21 @@
   ```
   bash -lc "cd ~/koreainvest_autotrade && python3 main.py guard --i-understand-real-orders >> logs/cron.log 2>&1"
   ```
-- 장중 30분 반복: 트리거 "고급 설정 → 작업 반복 간격 30분, 기간 6시간 30분", 시작 09:00.
+- **live 작업**: 트리거 평일 **09:05**, 1회(반복 없음).
+- **guard 작업**: 트리거 평일 **09:30** 시작 + "작업 반복 간격 30분, 기간 6시간".
 - 평일만: 트리거를 "매주 → 월~금".
 
 ## B. WSL cron (대안)
 
 WSL 안에서 `crontab -e` (cron 데몬이 떠 있어야 함: `sudo service cron start`):
 ```cron
-# 분 시 일 월 요일  (KST 기준, 평일)
-30 8  * * 1-5 cd ~/koreainvest_autotrade && python3 main.py live --i-understand-real-orders >> logs/cron.log 2>&1
+# 분 시 일 월 요일  (시스템 TZ=KST 기준, 평일)  ※ live는 09:05(장중), 하루 1회
+5 9    * * 1-5 cd ~/koreainvest_autotrade && python3 main.py live  --i-understand-real-orders >> logs/cron.log 2>&1
 */30 9-15 * * 1-5 cd ~/koreainvest_autotrade && python3 main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
 ```
+- **타임존 필수 확인**: `date` 가 `KST` 로 나와야 한다(UTC면 시각이 9시간 어긋나 장외 실행). 아니면 `sudo ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime`.
+- **cron 데몬**: `sudo service cron start` (WSL2는 재부팅 시 자동시작 보장 안 됨 → PC 켜둘 때마다 확인, 또는 A안 권장).
+- **python 경로**: 가상환경을 쓰면 `python3` 대신 절대경로(예 `~/koreainvest_autotrade/.venv/bin/python`)로. cron은 최소 환경이라 `requests/pandas/yfinance/pyyaml` 가 그 파이썬에 설치돼 있어야 함.
 > WSL2 cron은 PC 재부팅 시 자동 시작이 보장되지 않을 수 있다 → 안정성은 **A(Windows 작업 스케줄러)** 가 낫다.
 
 ## 킬스위치 (즉시 정지)
@@ -45,6 +50,15 @@ touch state/HALT     # 모든 주문 즉시 차단(스케줄러가 돌아도 주
 rm state/HALT        # 재개
 ```
 `state/HALT` 가 있으면 `_guarded_execute` 가 모든 주문을 막는다. 이상 징후 시 가장 먼저 쓴다.
+
+## ⚠️ 첫 LIVE 실행은 지켜보기
+
+실제 주문 코드(KIS 주문 API)는 **첫 실거래가 곧 첫 실행**이다(PAPER는 가짜체결, 검증은 차단만 확인). 따라서 **첫날 09:05 live는 cron에 맡기지 말고 직접 손으로** 한 번 실행해 주문이 실제로 체결되는지 본 뒤, 이후를 cron에 맡기는 것을 강력히 권한다:
+```bash
+# 장중(09:00~15:20)에 직접 1회
+cd ~/koreainvest_autotrade && python3 main.py live --i-understand-real-orders
+# 그 다음 KIS 앱/HTS에서 체결·잔고가 맞는지 확인
+```
 
 ## 단계적 실거래 전환
 
