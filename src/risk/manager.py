@@ -54,3 +54,26 @@ def evaluate(equity: float, cfg: dict) -> dict:
         "drawdown": drawdown,
         "reasons": reasons,
     }
+
+
+def check_exits(holdings: dict, prices: dict, cfg: dict, peaks: dict) -> dict:
+    """보유종목 손절·트레일링 점검. peaks(종목별 고점가 dict)를 in-place 갱신.
+    반환 {code: reason} = 전량매도 대상."""
+    rcfg = cfg.get("risk", {})
+    stop = float(rcfg.get("stop_loss", -0.07))
+    trail = float(rcfg.get("trailing_stop", -0.10))
+    to_sell: dict[str, str] = {}
+    for code, h in holdings.items():
+        p = prices.get(code)
+        avg = float(h.get("avg_price", 0))
+        if not p or avg <= 0:
+            continue
+        peak = max(float(peaks.get(code, avg)), float(p))
+        peaks[code] = peak
+        from_entry = p / avg - 1
+        from_peak = p / peak - 1
+        if from_entry <= stop:
+            to_sell[code] = f"고정손절 {from_entry:.1%}"
+        elif from_peak <= trail:
+            to_sell[code] = f"트레일링 {from_peak:.1%}"
+    return to_sell
