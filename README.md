@@ -1,164 +1,74 @@
-# 한국투자증권 주식 자동매매 프로그램
+# 한국투자증권 주식 자동매매 시스템 (v3)
 
-변동성 돌파 전략 기반의 주식 자동매매 프로그램입니다. 한국투자증권 API를 사용하여 자동으로 주식을 매매합니다.
+레짐 필터 기반 **저회전 대형주 추세추종** + **AI(Claude) 오버레이** 자동매매 시스템.
+한국투자증권(KIS) Open API로 국내 대형주 20종을 운용한다. **손실 최소화·운영 단순·안정적 수익**이 1순위.
 
-## 🚀 주요 기능
+> ⚠️ 투자에는 원금 손실 위험이 있습니다. 이 코드는 도구일 뿐 수익을 보장하지 않습니다. 반드시 dryrun·소액 단계 검증 후 본인 책임으로 운용하세요.
 
-- **변동성 돌파 전략**: 전일 거래량과 변동성을 기반으로 당일 시초가 대비 목표가를 설정하여 매매합니다.
-- **자동 매매**: 설정된 시간에 자동으로 매수 및 매도 주문을 실행합니다.
-- **리스크 관리**:
-  - 손절매: 설정된 손실률 도달 시 자동 매도
-  - 익절매: 설정된 이익률 도달 시 자동 매도
-  - 일일 최대 손실 제한: 일일 최대 손실률 초과 시 매매 중단
-- **알림 기능**: Discord 웹훅을 통해 실시간으로 거래 정보를 알립니다.
-- **거래 기록**: 모든 거래 내역을 파일로 저장하고 요약 리포트를 생성합니다.
+## 핵심 개념
 
-## 🛠️ 설치 및 설정
+- **기계적 baseline**: 대형주 20종에서 추세(MA20·MA60·모멘텀) 적격 종목을 점수순으로 골라, 레짐(시장국면 0~3)에 맞춘 노출로 **소수정예 정수주** 배분. 백테스트로 검증됨.
+- **AI 오버레이(Claude Cowork)**: baseline 위에 `decision.json`으로 **노출 조정·종목 틸트·veto**를 얹는다. AI는 **직접 주문하지 않고**, 하드 룰(레짐 노출 천장·종목당 상한·손절)을 **절대 못 넘는다.**
+- **하이브리드 실행**: OS 스케줄러(층1)가 룰+손절을 무조건 실행, Cowork(층2)이 지능을 더한다. AI가 꺼져 있어도 안전.
+- **저회전**: 신규매수는 아침 1회, 손절·트레일링은 장중 상시(`guard`). 마찰비용 최소화.
 
-### 1. 환경 설정
+## 백테스트 (2020+, 비용·손절 반영)
 
-프로젝트 디렉토리에서 가상 환경을 생성하고 활성화합니다.
+| 전략 | CAGR | **MDD** | Sharpe | 회전율 |
+|------|------|---------|--------|--------|
+| **종목+레짐(본 시스템)** | +32.9% | **−24.8%** | 1.54 | 25x |
+| KODEX200 매수후보유(벤치) | +30.4% | −34.6% | 1.21 | 보유 |
 
-```bash
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# Linux/Mac
-source .venv/bin/activate
-```
+벤치마크 대비 **수익↑·낙폭 10%p 방어·Sharpe 우위**. 2018+(코로나·2022 약세장)에서도 유지. (`python main.py backtest`)
 
-### 2. 의존성 설치
-
-필요한 라이브러리를 설치합니다.
+## 설치
 
 ```bash
 pip install -r requirements.txt
+cp config/secrets.example.yaml config/secrets.yaml   # 그리고 KIS 실계좌 키 입력
 ```
+- `config/secrets.yaml`(키·계좌) = **git 미포함**. `config/config.yaml`(파라미터, 키 없음) = 추적됨.
+- 서버 URL: 실전 `https://openapi.koreainvestment.com:9443`.
 
-### 3. 설정 파일 작성
+## 사용 (명령)
 
-`config.yaml` 파일을 생성하고 API 인증 정보 및 설정을 입력합니다.
+| 명령 | 하는 일 | 실주문 |
+|------|---------|--------|
+| `python main.py status` | 계좌·레짐·오늘 후보 | ❌ |
+| `python main.py plan` | 오늘 목표(JSON) | ❌ |
+| `python main.py dryrun` | 종이거래 1회 점검(연습) | ❌ |
+| `python main.py guard` | 장중 손절·트레일링 점검(매도전용) | ❌(PAPER) |
+| `python main.py backtest [YYYYMMDD]` | 백테스트 + 리포트 | ❌ |
+| `python main.py collect` | AI용 시장 스냅샷 | ❌ |
+| `python main.py decide --exposure ... [--tilts ...] [--vetoes ...]` | AI 의견 기록 | ❌ |
+| `python main.py review` | 누적 성과·AI효과 리뷰 | ❌ |
+| `python main.py live --i-understand-real-orders` | **실주문** 아침 풀패스 | ✅ |
+| `python main.py guard --i-understand-real-orders` | **실주문** 장중 손절 | ✅ |
 
-```yaml
-# ============================================================
-# 한국투자증권 주식 자동매매 설정
-# ============================================================
+실주문은 `--i-understand-real-orders` 가 있어야만 발생. 그 외는 전부 안전(주문 차단).
 
-# --- API 인증 정보 ---
-# 홈페이지에서 API서비스 신청시 받은 Appkey, Appsecret
-APP_KEY: "YOUR_APP_KEY"
-APP_SECRET: "YOUR_APP_SECRET"
+## 무인 운영 (하이브리드)
 
-# --- 계좌 정보 ---
-# 계좌번호 앞 8자리
-CANO: "YOUR_CANO"
-# 계좌번호 뒤 2자리
-ACNT_PRDT_CD: "01"
+- OS 스케줄러로 평일 08:30 `live`, 09:00~15:30 30분마다 `guard` 실행 → [scripts/scheduler_setup.md](scripts/scheduler_setup.md).
+- 장전 Claude Cowork가 `decision.json` 갱신 → [scripts/cowork_morning.md](scripts/cowork_morning.md).
+- **킬스위치**: `touch state/HALT` 로 모든 주문 즉시 정지, `rm state/HALT` 로 재개.
+- 대시보드: `python dashboard/app.py` → `http://<PC IP>:5000` (LAN 전용, 상태파일만 읽음).
 
-# --- 서버 URL ---
-# 실전투자
-# URL_BASE: "https://openapi.koreainvestment.com:9443"
-# 모의투자 (테스트용 - 먼저 이것으로 충분히 테스트하세요!)
-URL_BASE: "https://openapivts.koreainvestment.com:29443"
+## 단계적 실거래 전환
 
-# --- 알림 설정 ---
-# 디스코드 웹훅 URL (선택사항, 비워두면 콘솔 출력만)
-DISCORD_WEBHOOK_URL: "YOUR_DISCORD_WEBHOOK_URL"
+dryrun/guard(PAPER) 2~4주 → 실거래 **100 → 200 → 500 → 1000만원**(각 단계 무사고 확인 후 증액). 투자금은 계좌 잔액으로 조절(코드 수정 불필요).
 
-# --- 매매 설정 ---
-# 매수 희망 종목 리스트 (종목코드)
-# 005930: 삼성전자, 000660: SK하이닉스, 035720: 카카오
-SYMBOL_LIST:
-  - "005930"
-  - "000660"
-  - "035720"
+## 문서
 
-# 최대 매수 종목 수
-TARGET_BUY_COUNT: 3
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — 설치·운영 사용설명서
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 모듈 책임·데이터 흐름
+- [docs/backtest_report.md](docs/backtest_report.md) — 백테스트 결과
+- [CLAUDE.md](CLAUDE.md) — 개발/세션 가이드
+- [docs/superpowers/specs/](docs/superpowers/specs/) — v3 설계 스펙
 
-# 종목당 투자 비율 (0.33 = 총 현금의 33%)
-BUY_PERCENT: 0.33
+## 안전 원칙 (위반 금지)
 
-# --- 전략 설정 ---
-# 변동성 돌파 K계수 (0.3~0.7 권장, 기본 0.5)
-VOLATILITY_K: 0.5
-
-# --- 리스크 관리 ---
-# 손절선 (매수가 대비 비율, -0.03 = -3%)
-STOP_LOSS: -0.03
-# 익절선 (매수가 대비 비율, 0.05 = +5%)
-TAKE_PROFIT: 0.05
-# 일일 최대 손실 비율 (-0.05 = 총 자산의 -5%)
-MAX_DAILY_LOSS: -0.05
-```
-
-## ⚙️ 사용 방법
-
-### 1. 모의투자 테스트
-
-**⚠️ 중요**: 실전 투자 전에 반드시 모의투자 계좌로 충분히 테스트하세요.
-
-모의투자 서버 URL 설정:
-
-```yaml
-URL_BASE: "https://openapivts.koreainvestment.com:29443"
-```
-
-테스트 실행:
-
-```bash
-python main.py
-```
-
-### 2. 실전 투자
-
-모의투자 테스트가 충분히 되었다면, `config.yaml`에서 실전투자 서버 URL로 변경하세요.
-
-```yaml
-URL_BASE: "https://openapi.koreainvestment.com:9443"
-```
-
-실전 투자 실행:
-
-```bash
-python main.py
-```
-
-### 3. 프로그램 종료
-
-- 프로그램은 15:20에 자동으로 종료됩니다.
-- 또는 `Ctrl+C`로 수동 종료할 수 있습니다.
-
-## 🔄 거래 시간
-
-- **09:00~09:05**: 전일 잔여 종목 매도
-- **09:05~15:15**: 전략 기반 매수 및 리스크 관리
-- **15:15~15:20**: 보유 종목 일괄 매도
-- **15:20~**: 일일 리포트 후 종료
-
-## 📊 거래 리포트
-
-프로그램 종료 시 다음과 같은 리포트가 생성됩니다.
-
-- **거래 기록 파일**: `trades.csv`
-- **일일 요약**: Discord 알림 및 콘솔 출력
-
-## ⚠️ 주의사항
-
-- **모의투자 먼저**: 실전 투자 전에 반드시 모의투자 계좌로 충분히 테스트하세요.
-- **API 인증 정보**: `config.yaml`에 정확한 API 인증 정보를 입력해야 합니다.
-- **서버 URL**: 실전투자 서버와 모의투자 서버 URL을 혼동하지 마세요.
-- **리스크 관리**: 설정된 리스크 관리 규칙을 준수하세요.
-- **주말**: 주말에는 프로그램이 자동으로 종료됩니다.
-
-## 🤝 기여
-
-기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
-
-## 📄 라이선스
-
-이 프로젝트는 [LICENSE](LICENSE)에 따라 라이선스가 부여됩니다.
-
-## 📞 지원
-
-문제가 발생하면 [Issues](https://github.com/yourusername/koreainvest_autotrade/issues)를 확인하거나 새로운 이슈를 생성해주세요.
+1. AI는 직접 주문하지 않는다(노출/틸트/veto만 기록, 실행은 룰 엔진).
+2. 백테스트와 실매매는 동일한 baseline 함수를 쓴다.
+3. 하드 룰(노출 천장·종목당 상한·손절·일일/MDD 서킷·가드레일)은 전략·AI가 못 넘는다.
+4. 검증 없이 실전 금지(백테스트 → dryrun → 소액 단계).

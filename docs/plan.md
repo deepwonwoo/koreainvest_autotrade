@@ -1,5 +1,10 @@
 # plan.md — 새 자동매매 시스템 구현 계획 (합의용 v0.4)
 
+> ⚠️ **이 문서는 v2(ETF 추세타이밍) 합의용 계획서입니다(역사적 보존용).**
+> 현행 v3(대형주 추세추종 + AI 오버레이)의 설계는
+> [superpowers/specs/2026-06-03-trading-system-v3-redesign-design.md](superpowers/specs/2026-06-03-trading-system-v3-redesign-design.md) 와
+> [ARCHITECTURE.md](ARCHITECTURE.md) 를 보세요.
+
 > 개발 시작 전 합의용 스펙/계획서. 근거 사실은 [research.md](./research.md) 참조.
 > v0.4 변경점: **ETF 필수 제거** → 통합 추세추종(대형주 20종 + KODEX200을 동등 후보로) / 단계별 자금 **100→200→500→1000만원** / "백테스트란?" 설명 추가.
 > (v0.3: 모의투자 제거→로컬 드라이런 / 6지표 레짐 / 학습 저널 / 구조·문서 보강)
