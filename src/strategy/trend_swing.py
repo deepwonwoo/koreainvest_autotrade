@@ -58,3 +58,11 @@ def select_targets(date, elig_row: pd.Series, score_row: pd.Series,
     w = exposure / len(chosen)
     w = min(w, per_cap)
     return {c: w for c in chosen}
+
+
+def rank_candidates(elig_row: pd.Series, score_row: pd.Series) -> list[str]:
+    """적격(elig True) & score 유효 종목을 점수 내림차순 코드 리스트로 반환."""
+    cands = [c for c in elig_row.index
+             if bool(elig_row[c]) and pd.notna(score_row[c])]
+    cands.sort(key=lambda c: score_row[c], reverse=True)
+    return cands
