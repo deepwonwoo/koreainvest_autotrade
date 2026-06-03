@@ -38,9 +38,9 @@ strategy:
   ma_fast: 20
   ma_slow: 60
   momentum_lookback: 120     # 모멘텀 측정 기간(일) — 길수록 저회전
-  max_positions: 5           # 동시 보유 천장(자본 충분 시)
+  max_positions: 5           # 동시 보유 천장(자본 충분 시). 분산 유지가 MDD에 유리(백테스트)
   min_position_value: 250000 # 소수정예: 종목당 최소 포지션(원) → N 자동조정
-  rebalance_days: 10         # 리밸런스 주기(거래일). 10≈2주 → 저회전
+  rebalance_days: 20         # 리밸런스 주기(거래일). 20≈월1회 → 저회전·고Sharpe(백테스트)
   no_trade_band: 0.05        # 비중 변화가 이보다 작으면 거래 생략(회전 억제)
 
 # --- 레짐(시장 국면) 파라미터 ---
@@ -48,22 +48,24 @@ regime:
   index_ma_long: 200         # 지수 장기 추세선 (Faber식)
   index_ma_mid: 60
   confirm_days: 3            # 히스테리시스: 경계 변화 N일 확인 후 전환
-  exposure_floor_by_level:   # baseline 노출(보수 기준)
+  # baseline 노출(룰 기본). 백테스트로 상향 튜닝: 강세장 풀참여 + 레짐이 하락 방어.
+  exposure_floor_by_level:
     0: 0.0                   # RISK-OFF: 전량 현금
-    1: 0.35                  # NEUTRAL
-    2: 0.55                  # RISK-ON
-    3: 0.85                  # STRONG
-  exposure_ceiling_by_level: # 하드 천장(AI도 불가침)
+    1: 0.70                  # NEUTRAL
+    2: 1.00                  # RISK-ON
+    3: 1.00                  # STRONG
+  exposure_ceiling_by_level: # 하드 천장(AI도 불가침). floor≤ceiling 유지
     0: 0.0
-    1: 0.55
-    2: 0.85
-    3: 1.0
+    1: 0.90                  # NEUTRAL에선 AI가 0.70→0.90까지 상향 가능
+    2: 1.00
+    3: 1.00
 
 # --- 리스크 하드 룰 (전략/AI가 못 넘음) ---
 risk:
   per_name_cap: 0.35     # 종목당 비중 천장
-  stop_loss: -0.07       # 고정 손절(진입가 대비)
-  trailing_stop: -0.10   # 트레일링 스톱(고점 대비)
+  # 손절은 '추세 청산(MA20이탈/모멘텀음전/레짐)'이 1차. 아래는 휩쏘 방지용 넓은 backstop.
+  stop_loss: -0.20       # 고정 손절(진입가 대비, 급락 대비 catastrophe backstop)
+  trailing_stop: -0.18   # 트레일링 스톱(고점 대비). 타이트 손절 휩쏘 방지(백테스트)
   daily_max_loss: -0.03  # 일일 최대손실 → 당일 신규매수 중단
   max_drawdown: -0.12    # 누적 MDD 서킷브레이커
 
