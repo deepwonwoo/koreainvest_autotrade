@@ -132,7 +132,8 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
     rk = risk.evaluate(equity, cfg)
     plan = planner.plan_today(client, cfg)
 
-    quotes = _quotes(client, list(holdings) + plan["ranked"])
+    # baseline_ranked까지 시세 확보(veto/틸트로 빠진 종목도 baseline 측정 위해)
+    quotes = _quotes(client, list(holdings) + plan["ranked"] + plan.get("baseline_ranked", []))
     prices = {c: q["price"] for c, q in quotes.items()}
 
     peaks = state.load_json("peaks.json", {})
