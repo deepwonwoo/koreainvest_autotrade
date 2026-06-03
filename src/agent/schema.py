@@ -19,23 +19,37 @@ DECISION_FILE = "decision.json"
 
 
 def validate(d: dict) -> dict:
-    """필드를 안전 범위로 클램프한 정규화 dict 반환."""
+    """필드를 안전 범위로 클램프한 정규화 dict 반환(v2: 노출·틸트·veto)."""
+    tilts = {}
+    for k, v in (d.get("tilts") or {}).items():
+        try:
+            tilts[str(k)] = max(0.5, min(1.5, float(v)))
+        except (TypeError, ValueError):
+            continue
+    vetoes = [str(c) for c in (d.get("vetoes") or [])]
+    tgt = d.get("target_exposure", d.get("max_exposure", 1.0))  # 구 필드 호환
     return {
         "ts": d.get("ts") or dt.datetime.now(KST).isoformat(),
         "regime_level": max(0, min(3, int(d.get("regime_level", 1)))),
-        "max_exposure": max(0.0, min(1.0, float(d.get("max_exposure", 1.0)))),
+        "target_exposure": max(0.0, min(1.0, float(tgt))),
+        "tilts": tilts,
+        "vetoes": vetoes,
         "reason": str(d.get("reason", ""))[:300],
+        "news_summary": str(d.get("news_summary", ""))[:500],
         "source": str(d.get("source", "cowork")),
     }
 
 
-def write_decision(*, max_exposure: float, regime_level: int = 1,
-                   reason: str = "", source: str = "cowork") -> dict:
-    d = validate({"max_exposure": max_exposure, "regime_level": regime_level,
-                  "reason": reason, "source": source})
+def write_decision(*, target_exposure: float, regime_level: int = 1,
+                   tilts: dict | None = None, vetoes: list | None = None,
+                   reason: str = "", news_summary: str = "", source: str = "cowork") -> dict:
+    d = validate({"target_exposure": target_exposure, "regime_level": regime_level,
+                  "tilts": tilts or {}, "vetoes": vetoes or [],
+                  "reason": reason, "news_summary": news_summary, "source": source})
     state.save_json(DECISION_FILE, d)
-    logger.info("[decision] 저장: 노출 %.0f%% 레짐 %d (%s)",
-                d["max_exposure"] * 100, d["regime_level"], d["source"])
+    logger.info("[decision] 저장: 노출 %.0f%% 레짐 %d tilt%d veto%d (%s)",
+                d["target_exposure"] * 100, d["regime_level"], len(d["tilts"]),
+                len(d["vetoes"]), d["source"])
     return d
 
 
