@@ -36,9 +36,8 @@ def test_sell_funds_buy_same_pass(monkeypatch):
     trades = trader._guarded_execute(broker, {"guardrails": {}}, orders, quotes,
                                      equity=2000, label="PAPER", journal=_FakeJournal(),
                                      name_map={}, reason_default="r", force_sell={}, buy_cost=0.0)
-    sides = [t[0] for t in trades]
-    assert sides[0] == "SELL"                         # 매도 먼저
-    assert ("BUY", "B", 10) in trades                 # 매도대금으로 매수 성사(버그면 0주)
+    assert trades[0][:3] == ("SELL", "A", 10)         # 매도 먼저
+    assert any(t[:3] == ("BUY", "B", 10) for t in trades)  # 매도대금으로 매수 성사(버그면 0주)
 
 
 def test_halt_blocks_all(monkeypatch):
