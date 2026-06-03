@@ -77,6 +77,7 @@ def collect_market(cfg: dict) -> dict:
 
     # 종목별 신호(AI 참고용) — 캐시 일봉 기반, 추가 API 없음
     from src.data.indicators import momentum as mom_ind
+    from src.data.flows import get_flows
     mom_n = int(cfg["strategy"].get("momentum_lookback", 120))
     stocks = {}
     for u in cfg["universe"]:
@@ -92,10 +93,14 @@ def collect_market(cfg: dict) -> dict:
                 "mom_pct": round(float(mom_ind(s, mom_n).iloc[-1]) * 100, 1),
                 "above_ma20": bool(s.iloc[-1] > sma(s, 20).iloc[-1]),
                 "above_ma60": bool(s.iloc[-1] > sma(s, 60).iloc[-1]),
+                "flows": get_flows(client, code),
             }
         except Exception:  # noqa: BLE001
             continue
     snap["stocks"] = stocks
 
     state.save_json("market_snapshot.json", snap)
+    from src.utils.logger import Journal
+    Journal().archive("snapshots.jsonl", {"regime": snap["regime_level"],
+                                          "etf_close": snap["etf_proxy"]["close"]})
     return snap
