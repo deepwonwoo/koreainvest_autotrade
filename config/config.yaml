@@ -86,6 +86,14 @@ order:
   default_type: "limit"  # limit(지정가) | market(시장가). 기본 지정가로 슬리피지 회피
   limit_offset_ticks: 1  # 지정가 호가 오프셋
 
+# --- 무인 실거래 가드레일 (하드, AI/전략이 못 넘음) ---
+guardrails:
+  market_open: "09:00"
+  market_close: "15:20"        # 종가 동시호가 직전까지만 신규 주문
+  price_max_change_pct: 31.0   # 전일대비 ±31%↑면 시세 글리치로 보고 주문 보류(KR 한도 30%)
+  daily_max_orders: 12         # 하루 총 주문 건수 상한(폭주 방지)
+  max_order_notional_pct: 0.5  # 단건 주문 ≤ 평가액의 50%
+
 # --- 운영 ---
 ops:
   decision_max_age_hours: 12   # decision.json 이보다 오래되면 룰 기반 폴백
