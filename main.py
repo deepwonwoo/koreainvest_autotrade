@@ -69,6 +69,15 @@ def cmd_live(cfg, armed: bool):
     logger.info("LIVE 완료. 평가액 %s원", f"{snap['equity']:,.0f}")
 
 
+def cmd_guard(cfg, armed: bool):
+    """장중 매도전용 가드(손절·트레일링·서킷). 플래그 없으면 PAPER 점검."""
+    from src.engine.trader import run_guard
+    if armed:
+        logger.warning("⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.")
+    snap = run_guard(cfg, live=armed, enable_orders=armed)
+    logger.info("가드 완료. 평가액 %s원 주문 %d건", f"{snap['equity']:,.0f}", len(snap["trades"]))
+
+
 def cmd_backtest(cfg, start):
     import runpy
     sys.argv = ["run_backtest.py"] + ([start] if start else [])
@@ -101,8 +110,8 @@ def cmd_decide(args):
 
 def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
-    ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "backtest",
-                                     "collect", "decide"])
+    ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "guard",
+                                     "backtest", "collect", "decide"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
@@ -125,6 +134,8 @@ def main():
         cmd_dryrun(cfg)
     elif args.mode == "live":
         cmd_live(cfg, args.i_understand_real_orders)
+    elif args.mode == "guard":
+        cmd_guard(cfg, args.i_understand_real_orders)
     elif args.mode == "backtest":
         cmd_backtest(cfg, args.start)
     elif args.mode == "collect":
