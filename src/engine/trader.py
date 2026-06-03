@@ -70,7 +70,7 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
     if og.get("date") != today:
         og = {"date": today, "count": 0}
     trades = []
-    cash = broker.get_cash()
+    cash = None  # 매수 직전(=모든 매도 후)에 한 번 읽어 매도대금 반영
     ordered = sorted(orders, key=lambda o: 0 if o[0] == "SELL" else 1)  # 매도 먼저
     for side, code, qty in ordered:
         q = quotes.get(code)
@@ -79,6 +79,8 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
             continue
         price = q["price"]
         if side == "BUY":
+            if cash is None:
+                cash = broker.get_cash()
             qty = min(qty, int(cash // (price * (1 + buy_cost))))
             if qty <= 0:
                 continue
