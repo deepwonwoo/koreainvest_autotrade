@@ -38,10 +38,9 @@ def cmd_status(cfg):
     else:
         print("  보유 종목 없음")
     plan = planner.plan_today(client, cfg)
-    print(f"\n[오늘 계획] mode={plan['mode']} 레짐={plan['regime_level']} "
-          f"노출={plan['exposure']*100:.0f}%")
+    print(f"\n[오늘 계획] 레짐={plan['regime_level']} 노출={plan['exposure']*100:.0f}%")
     print(f"  사유: {plan['reason']}")
-    print(f"  목표: {plan['targets'] or '현금 보유'}\n")
+    print(f"  후보(점수순): {plan['ranked'][:5] or '현금 보유'}\n")
 
 
 def cmd_plan(cfg):
