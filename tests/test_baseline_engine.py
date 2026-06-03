@@ -20,6 +20,7 @@ def test_build_baseline_picks_uptrend(cfg):
     b = build_baseline(panel, index_close, cfg)
     assert b["level"] >= 1 and b["exposure"] > 0
     assert b["ranked"][0] == "UP" and "DOWN" not in b["ranked"]
+    assert "scores" in b and b["scores"][b["ranked"][0]] >= 0
 
 
 def test_plan_orders_buy_sell_and_band():

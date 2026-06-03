@@ -19,8 +19,10 @@ def build_baseline(panel: dict, index_close: pd.Series, cfg: dict) -> dict:
     exposure = exposure_floor_for_level(level, cfg)
     ranked = (rank_candidates(elig_df.loc[last], score_df.loc[last])
               if exposure > 0 else [])
+    scores = {c: float(score_df.loc[last][c]) for c in ranked}
     reason = f"레짐 레벨 {level}, 적격후보 {len(ranked)}종, baseline노출 {exposure:.0%}"
-    return {"level": level, "exposure": exposure, "ranked": ranked, "reason": reason}
+    return {"level": level, "exposure": exposure, "ranked": ranked,
+            "scores": scores, "reason": reason}
 
 
 def plan_orders(holdings: dict, target_shares: dict, prices: dict,
