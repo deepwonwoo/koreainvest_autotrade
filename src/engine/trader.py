@@ -76,7 +76,8 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
         force_sell = {c: "리스크청산" for c in holdings}
     else:
         target_shares = baseline_target_shares(plan["ranked"], prices,
-                                               plan["exposure"], equity, cfg)
+                                               plan["exposure"], equity, cfg,
+                                               plan.get("weights"))
 
     holdings_qty = {c: h.qty for c, h in holdings.items()}
     orders = plan_orders(holdings_qty, target_shares, prices, equity, band, force_sell)
