@@ -1,4 +1,4 @@
-from src.engine.review import realized_trades, summarize
+from src.engine.review import realized_trades, summarize, ai_effect
 
 
 def test_realized_fifo():
@@ -20,3 +20,14 @@ def test_summarize_win_rate():
     assert s["wins"] == 2
     assert abs(s["win_rate"] - 2 / 3) < 1e-9
     assert s["total_pnl"] == 220
+
+
+def test_ai_effect_counts_divergence():
+    daily = [
+        {"exposure": 0.6, "baseline_targets": {"A": 2}, "final_targets": {"A": 1}},
+        {"exposure": 1.0, "baseline_targets": {"A": 1}, "final_targets": {"A": 1}},
+    ]
+    e = ai_effect(daily)
+    assert e["days"] == 2
+    assert e["diverged_days"] == 1            # 첫날만 baseline≠final
+    assert abs(e["avg_exposure"] - 0.8) < 1e-9

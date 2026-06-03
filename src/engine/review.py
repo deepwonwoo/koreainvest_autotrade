@@ -42,6 +42,17 @@ def summarize(closed: list[dict]) -> dict:
             "total_pnl": total}
 
 
+def ai_effect(daily: list[dict]) -> dict:
+    """일별 baseline_targets vs final_targets 비교 → AI 개입 요약."""
+    n = len(daily)
+    diverged = sum(1 for r in daily
+                   if r.get("baseline_targets") != r.get("final_targets")
+                   and r.get("final_targets") is not None)
+    exps = [r["exposure"] for r in daily if isinstance(r.get("exposure"), (int, float))]
+    return {"days": n, "diverged_days": diverged,
+            "avg_exposure": sum(exps) / len(exps) if exps else 0.0}
+
+
 def _read_trades(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -91,6 +102,9 @@ def build_report(journal_dir: str = "journal") -> str:
                      f"(낙폭 {last.get('drawdown',0)*100:.1f}%)")
         lines.append(f"- 레짐 분포: " + ", ".join(f"L{k}:{v}" for k, v in sorted(regs.items(), key=lambda x: (x[0] is None, x[0]))))
         lines.append(f"- AI 개입 반영일: {ai_days}/{len(daily)}일")
+        e = ai_effect(daily)
+        lines.append(f"- AI 효과: {e['diverged_days']}/{e['days']}일 baseline과 다른 목표 · "
+                     f"평균 목표노출 {e['avg_exposure']*100:.0f}%")
     if not trades and not daily:
         lines.append("- (아직 기록 없음 — dryrun/live 를 며칠 돌린 뒤 의미 있는 리뷰가 됩니다)")
     return "\n".join(lines)
