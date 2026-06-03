@@ -17,6 +17,8 @@ import logging
 
 from src.data.history import build_price_panel
 from src.engine.baseline import build_baseline
+from src.engine.overlay import apply_overlay
+from src.regime.regime import exposure_ceiling_for_level
 from src.agent import schema
 
 logger = logging.getLogger(__name__)
@@ -37,26 +39,14 @@ def plan_today(client, cfg: dict) -> dict:
     index_close = panel[proxy].set_index("date")["close"].astype(float)
     panel_trade = {c: panel[c] for c in universe if c in panel}
     b = build_baseline(panel_trade, index_close, cfg)
-    plan = {"ranked": b["ranked"], "regime_level": b["level"],
-            "exposure": b["exposure"], "reason": b["reason"], "mode": "stock_momentum"}
-    plan = _apply_ai_decision(plan, cfg)
-    logger.info("[계획] 레짐=%d 노출=%.0f%% 후보=%s",
-                plan["regime_level"], plan["exposure"] * 100, plan["ranked"][:5])
-    return plan
-
-
-def _apply_ai_decision(plan: dict, cfg: dict) -> dict:
-    """state/decision.json 이 신선하면 노출을 '하향만' 반영(안전 클램프)."""
-    max_age = float(cfg.get("ops", {}).get("decision_max_age_hours", 12))
-    dec = schema.load_decision(max_age)
-    if not dec:
-        return plan
-    ai_exp = dec["max_exposure"]
-    if ai_exp < plan["exposure"]:  # 하향(보수화)만 허용
-        plan["exposure"] = ai_exp
-        plan["reason"] += f" | AI 보수화 노출→{ai_exp:.0%}({dec['reason']})"
-        logger.info("[AI] 노출 하향 적용 → %.0f%% (decision %sh전)", ai_exp * 100, dec.get("age_hours"))
-    else:
-        logger.info("[AI] decision 노출(%.0f%%) ≥ 룰(%.0f%%) → 무시(상향 불가)",
-                    ai_exp * 100, plan["exposure"] * 100)
+    level = b["level"]
+    ceiling = exposure_ceiling_for_level(level, cfg)
+    dec = schema.load_decision(float(cfg.get("ops", {}).get("decision_max_age_hours", 12)))
+    ov = apply_overlay(b["ranked"], b["scores"], b["exposure"], ceiling, dec)
+    reason = b["reason"] + (f" | AI({dec['source']}): {ov['note']}" if dec else "")
+    plan = {"ranked": ov["ranked"], "weights": ov["weights"], "regime_level": level,
+            "exposure": ov["exposure"], "reason": reason, "mode": "stock_momentum"}
+    logger.info("[계획] 레짐=%d 노출=%.0f%% 후보=%s%s",
+                level, plan["exposure"] * 100, plan["ranked"][:5],
+                " (AI반영)" if dec else "")
     return plan
