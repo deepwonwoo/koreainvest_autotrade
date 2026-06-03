@@ -241,6 +241,12 @@ class KISClient:
         out.sort(key=lambda x: x["date"])
         return out
 
+    def get_investor_trend(self, code: str) -> list[dict]:
+        """종목 일자별 투자자(외국인·기관) 매매동향. 최근일 우선 rows(best-effort)."""
+        data = self._get(ep.PATH_INVESTOR, ep.TR_INVESTOR,
+                         {"fid_cond_mrkt_div_code": ep.MRKT_STOCK, "fid_input_iscd": code})
+        return data.get("output") or []
+
     def get_index_price(self, code: str = "0001") -> dict:
         """국내 업종/지수 현재가. 0001=코스피, 1001=코스닥."""
         data = self._get(ep.PATH_INDEX_PRICE, ep.TR_INDEX_PRICE,

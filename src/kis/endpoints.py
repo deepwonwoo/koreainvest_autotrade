@@ -17,6 +17,7 @@ PATH_HASHKEY = "/uapi/hashkey"
 PATH_PRICE = "/uapi/domestic-stock/v1/quotations/inquire-price"
 PATH_DAILY_CHART = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
 PATH_ASKING_PRICE = "/uapi/domestic-stock/v1/quotations/inquire-asking-price-exp-ccn"
+PATH_INVESTOR = "/uapi/domestic-stock/v1/quotations/inquire-investor"
 PATH_INDEX_PRICE = "/uapi/domestic-stock/v1/quotations/inquire-index-price"
 PATH_INDEX_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-index-daily-price"
 PATH_BALANCE = "/uapi/domestic-stock/v1/trading/inquire-balance"
@@ -28,6 +29,7 @@ PATH_ORDER_RVSECNCL = "/uapi/domestic-stock/v1/trading/order-rvsecncl"
 TR_PRICE = "FHKST01010100"          # 주식현재가 시세
 TR_DAILY_CHART = "FHKST03010100"    # 국내주식 기간별시세(일/주/월/년)
 TR_ASKING_PRICE = "FHKST01010200"   # 호가/예상체결
+TR_INVESTOR = "FHKST01010900"       # 주식현재가 투자자(외국인·기관 일자별 매매동향)
 TR_INDEX_PRICE = "FHPUP02100000"    # 국내업종 현재지수
 TR_INDEX_DAILY = "FHPUP02120000"    # 국내업종 일자별지수
 
