@@ -1,0 +1,90 @@
+# ============================================================
+# 전략·리스크·운영 파라미터 (비밀 아님 — 커밋 O)
+# 비밀키는 config/secrets.yaml 참조.
+# 모든 임계값은 백테스트 결과로 미세조정한다.
+# ============================================================
+
+# --- 종목 유니버스 (사용자 지정 20종 + KODEX200) ---
+universe:
+  - { code: "005930", name: "삼성전자" }
+  - { code: "000660", name: "SK하이닉스" }
+  - { code: "035420", name: "NAVER" }
+  - { code: "005380", name: "현대차" }
+  - { code: "034220", name: "LG디스플레이" }
+  - { code: "035720", name: "카카오" }
+  - { code: "009830", name: "한화솔루션" }
+  - { code: "006360", name: "GS건설" }
+  - { code: "011070", name: "LG이노텍" }
+  - { code: "017670", name: "SK텔레콤" }
+  - { code: "028260", name: "삼성물산" }
+  - { code: "207940", name: "삼성바이오로직스" }
+  - { code: "009150", name: "삼성전기" }
+  - { code: "068270", name: "셀트리온" }
+  - { code: "051910", name: "LG화학" }
+  - { code: "373220", name: "LG에너지솔루션" }
+  - { code: "010950", name: "S-Oil" }
+  - { code: "000270", name: "기아" }
+  - { code: "005490", name: "POSCO홀딩스" }
+  - { code: "003490", name: "대한항공" }
+  - { code: "069500", name: "KODEX200" }   # 추가 후보(필수 아님)
+
+# 코스피 지수 (레짐 판단용). KIS 업종지수 코드 0001 = 코스피
+index_code: "0001"
+
+# --- 전략(stock_momentum) 파라미터 ---
+strategy:
+  mode: "stock_momentum"     # 주력: 대형주 20종 추세+레짐 (ETF 제외)
+  etf_code: "069500"         # 벤치마크 전용(거래 안 함)
+  ma_fast: 20
+  ma_slow: 60
+  momentum_lookback: 120     # 모멘텀 측정 기간(일) — 길수록 저회전
+  max_positions: 5           # 동시 보유 천장(자본 충분 시)
+  min_position_value: 250000 # 소수정예: 종목당 최소 포지션(원) → N 자동조정
+  rebalance_days: 10         # 리밸런스 주기(거래일). 10≈2주 → 저회전
+  no_trade_band: 0.05        # 비중 변화가 이보다 작으면 거래 생략(회전 억제)
+
+# --- 레짐(시장 국면) 파라미터 ---
+regime:
+  index_ma_long: 200         # 지수 장기 추세선 (Faber식)
+  index_ma_mid: 60
+  confirm_days: 3            # 히스테리시스: 경계 변화 N일 확인 후 전환
+  exposure_floor_by_level:   # baseline 노출(보수 기준)
+    0: 0.0                   # RISK-OFF: 전량 현금
+    1: 0.35                  # NEUTRAL
+    2: 0.55                  # RISK-ON
+    3: 0.85                  # STRONG
+  exposure_ceiling_by_level: # 하드 천장(AI도 불가침)
+    0: 0.0
+    1: 0.55
+    2: 0.85
+    3: 1.0
+
+# --- 리스크 하드 룰 (전략/AI가 못 넘음) ---
+risk:
+  per_name_cap: 0.35     # 종목당 비중 천장
+  stop_loss: -0.07       # 고정 손절(진입가 대비)
+  trailing_stop: -0.10   # 트레일링 스톱(고점 대비)
+  daily_max_loss: -0.03  # 일일 최대손실 → 당일 신규매수 중단
+  max_drawdown: -0.12    # 누적 MDD 서킷브레이커
+
+# --- 거래비용(백테스트·실매매 공통 가정) ---
+costs:
+  tax_sell: 0.0015       # 매도 증권거래세 (2025 ~0.15%, 2026 0.20% 예정)
+  commission: 0.00015    # 위탁수수료(편도)
+  slippage: 0.001        # 슬리피지 가정(편도)
+
+# --- 백테스트 ---
+backtest:
+  start: "2020-01-01"
+  initial_capital: 10000000
+  benchmark: "069500"    # KODEX200 = 코스피 추종, 벤치마크
+
+# --- 주문 ---
+order:
+  default_type: "limit"  # limit(지정가) | market(시장가). 기본 지정가로 슬리피지 회피
+  limit_offset_ticks: 1  # 지정가 호가 오프셋
+
+# --- 운영 ---
+ops:
+  decision_max_age_hours: 12   # decision.json 이보다 오래되면 룰 기반 폴백
+  api_call_sleep: 0.25         # KIS 호출 사이 최소 간격(초)
