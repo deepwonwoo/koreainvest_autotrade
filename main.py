@@ -82,15 +82,21 @@ def cmd_collect(cfg):
 
 
 def cmd_decide(args):
+    import json
     from src.agent import schema
     if args.exposure is None:
-        print("사용법: python main.py decide --exposure 0.0~1.0 [--level 0~3] [--reason '...']")
+        print("사용법: python main.py decide --exposure 0.0~1.0 [--level 0~3] [--reason '...'] "
+              "[--vetoes 005930,000270] [--tilts '{\"005930\":1.3}'] [--news '...']")
         sys.exit(2)
-    d = schema.write_decision(max_exposure=args.exposure,
+    tilts = json.loads(args.tilts) if args.tilts else {}
+    vetoes = args.vetoes.split(",") if args.vetoes else []
+    d = schema.write_decision(target_exposure=args.exposure,
                               regime_level=args.level if args.level is not None else 1,
-                              reason=args.reason or "", source="cowork")
-    print(f"✅ decision.json 작성: 노출 {d['max_exposure']*100:.0f}% 레짐 {d['regime_level']} "
-          f"(엔진은 룰 노출보다 낮을 때만 반영 = 위험 낮추기 전용)")
+                              tilts=tilts, vetoes=vetoes,
+                              reason=args.reason or "", news_summary=args.news or "")
+    print(f"✅ decision.json: 노출 {d['target_exposure']*100:.0f}% 레짐 {d['regime_level']} "
+          f"틸트{len(d['tilts'])} veto{len(d['vetoes'])} "
+          f"(엔진은 레짐 천장까지만 반영, AI 직접주문 없음)")
 
 
 def main():
@@ -103,6 +109,9 @@ def main():
     ap.add_argument("--exposure", type=float, help="decide: 목표 노출 0.0~1.0")
     ap.add_argument("--level", type=int, help="decide: 위험도 0~3")
     ap.add_argument("--reason", type=str, help="decide: 판단 근거")
+    ap.add_argument("--tilts", type=str, help='decide: 종목 틸트 JSON 예 {"005930":1.3}')
+    ap.add_argument("--vetoes", type=str, help="decide: 제외 종목 코드 쉼표구분")
+    ap.add_argument("--news", type=str, help="decide: 뉴스/시황 요약")
     args = ap.parse_args()
 
     setup_logger()
