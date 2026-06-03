@@ -15,3 +15,13 @@ def test_unaffordable_top_name_skipped():
                          per_name_cap=0.35, equity=1_000_000)
     assert "005930" not in got                          # 250k 예산으론 1주도 못 삼
     assert got["034220"] == 14                          # 250000 // 16690
+
+
+def test_weighted_allocation_tilts_budget():
+    ranked = ["A", "B"]
+    prices = {"A": 100, "B": 100}
+    # investable 1,000,000, n=2, weights A:2 B:1 → A 2/3, B 1/3 (per_name_cap 큼)
+    got = size_positions(ranked, prices, 1_000_000, n=2, per_name_cap=0.9,
+                         equity=1_000_000, weights={"A": 2.0, "B": 1.0})
+    assert got["A"] > got["B"]
+    assert got["A"] == int(1_000_000 * (2 / 3) // 100)
