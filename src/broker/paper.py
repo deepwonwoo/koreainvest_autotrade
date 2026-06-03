@@ -45,7 +45,7 @@ class PaperBroker(Broker):
                                 float(h["avg_price"]), float(cur))
         return out
 
-    def buy(self, code: str, qty: int, price: int) -> bool:
+    def buy(self, code: str, qty: int, price: int, order_type: str | None = None) -> bool:
         cost = price * qty * (1 + self.buy_cost)
         if qty <= 0 or cost > self._acc["cash"]:
             logger.warning("[PAPER] 매수불가 %s %d주 (현금부족)", code, qty)
@@ -64,7 +64,7 @@ class PaperBroker(Broker):
         logger.info("[PAPER 매수] %s %d주 @%s (비용반영 %s)", code, qty, f"{price:,}", f"{cost:,.0f}")
         return True
 
-    def sell(self, code: str, qty: int, price: int) -> bool:
+    def sell(self, code: str, qty: int, price: int, order_type: str | None = None) -> bool:
         h = self._acc["holdings"].get(code)
         if not h or qty <= 0 or qty > h["qty"]:
             logger.warning("[PAPER] 매도불가 %s %d주", code, qty)

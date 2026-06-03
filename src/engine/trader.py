@@ -1,129 +1,196 @@
 """
-트레이더 — 1회 점검·체결 패스(run_once).
-
-하루 한 번 실행하면: 평가→리스크체크→오늘목표 산출→보유와 차이만큼 주문→기록.
-v1의 '하루종일 도는 루프'를 버리고 멱등적 단발 실행으로 단순·안정·재시작가능.
+트레이더 — 아침 풀패스(run_once) + 장중 매도전용 가드(run_guard).
+공용 _guarded_execute 가 하드 가드레일(킬스위치·장시간·시세sanity·주문상한)을 적용.
+백테스트와 동일한 build_baseline·size_positions·check_exits·plan_orders 사용.
 """
 from __future__ import annotations
 
+import datetime as dt
 import logging
 
 from src.kis.client import KISClient
 from src.broker.paper import PaperBroker
 from src.broker.live import LiveBroker
 from src.engine import planner
+from src.engine.baseline import plan_orders
+from src.engine import guards
+from src.portfolio.sizing import baseline_target_shares
 from src.risk import manager as risk
+from src.risk.manager import check_exits
 from src.notify.discord import Notifier
 from src.utils import state
 from src.utils.logger import Journal
 
 logger = logging.getLogger(__name__)
+KST = dt.timezone(dt.timedelta(hours=9))
 
 
-def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> dict:
+def _setup(cfg, live, enable_orders):
     secrets = cfg["secrets"]
     costs = cfg.get("costs", {})
     buy_cost = float(costs.get("commission", 0.00015)) + float(costs.get("slippage", 0.001))
     sell_cost = buy_cost + float(costs.get("tax_sell", 0.0015))
-    band = float(cfg.get("strategy", {}).get("no_trade_band", 0.05))
-
-    name_map = {u["code"]: u["name"] for u in cfg.get("universe", [])}
-
     client = KISClient(secrets, enable_orders=(live and enable_orders))
     if live:
-        broker = LiveBroker(client,
-                            order_type=cfg.get("order", {}).get("default_type", "limit"))
-        mode_label = "LIVE"
+        broker = LiveBroker(client, order_type=cfg.get("order", {}).get("default_type", "limit"))
+        label = "LIVE"
     else:
         init_cash = float(cfg.get("paper", {}).get("initial_cash", 1_000_000))
-        broker = PaperBroker(client, initial_cash=init_cash,
-                             buy_cost=buy_cost, sell_cost=sell_cost)
-        mode_label = "PAPER"
-
+        broker = PaperBroker(client, initial_cash=init_cash, buy_cost=buy_cost, sell_cost=sell_cost)
+        label = "PAPER"
     notifier = Notifier(secrets.get("DISCORD_WEBHOOK_URL", ""))
-    journal = Journal()
+    return client, broker, label, buy_cost, notifier, Journal()
 
-    holdings = broker.get_holdings()
-    cash = broker.get_cash()
-    equity = cash + sum(h.value for h in holdings.values())
 
-    rk = risk.evaluate(equity, cfg)
-    plan = planner.plan_today(client, cfg)
-    targets_w = {} if rk["force_liquidate"] else plan["targets"]
+def _quotes(client, codes):
+    out = {}
+    for c in codes:
+        if c in out:
+            continue
+        try:
+            q = client.get_current_price(c)
+            out[c] = {"price": int(q["price"]), "change_rate": float(q.get("change_rate", 0))}
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[시세] %s 조회 실패: %s", c, e)
+    return out
 
-    # 현재가 캐시
-    prices: dict[str, int] = {}
 
-    def price(code):
-        if code not in prices:
-            prices[code] = broker.get_price(code)
-        return prices[code]
-
-    # 목표 주식수
-    target_shares: dict[str, int] = {}
-    for code, w in targets_w.items():
-        p = price(code)
-        if p > 0:
-            target_shares[code] = int((w * equity) // p)
-
+def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_map,
+                     reason_default, force_sell, buy_cost):
+    if guards.halt_active():
+        logger.warning("[HALT] state/HALT 존재 → 주문 전면 차단")
+        return []
+    now = dt.datetime.now(KST)
+    if broker.is_live and not guards.is_tradeable_time(now, cfg):
+        logger.warning("[가드] 장시간 외 → 실주문 보류")
+        return []
+    live = broker.is_live  # 주문상한 카운트는 실거래에만 적용(paper 테스트가 예산 소진 안 하게)
+    og = state.load_json("order_guard.json", {})
+    today = state.today_str()
+    if og.get("date") != today:
+        og = {"date": today, "count": 0}
     trades = []
+    cash = None  # 매수 직전(=모든 매도 후)에 한 번 읽어 매도대금 반영
+    ordered = sorted(orders, key=lambda o: 0 if o[0] == "SELL" else 1)  # 매도 먼저
+    for side, code, qty in ordered:
+        q = quotes.get(code)
+        if not q or not guards.price_sane(q["price"], q["change_rate"], cfg):
+            logger.warning("[가드] %s 시세 비정상 → 건너뜀", code)
+            continue
+        price = q["price"]
+        if side == "BUY":
+            if cash is None:
+                cash = broker.get_cash()
+            qty = min(qty, int(cash // (price * (1 + buy_cost))))
+            if qty <= 0:
+                continue
+        if live and not guards.order_within_caps(price * qty, equity, og["count"], cfg):
+            logger.warning("[가드] %s 주문상한 초과 → 건너뜀", code)
+            continue
+        if side == "SELL":
+            otype = "market" if code in force_sell else "limit"  # 손절·서킷은 확실 체결(시장가)
+            ok = broker.sell(code, qty, price, otype)
+        else:
+            ok = broker.buy(code, qty, price, "limit")
+        if ok:
+            og["count"] += 1
+            if side == "BUY":
+                cash -= price * qty * (1 + buy_cost)
+            reason = force_sell.get(code, "목표축소/청산") if side == "SELL" else reason_default[:40]
+            journal.trade(label, code, name_map.get(code, code), side, qty, price, reason)
+            trades.append((side, code, qty, price))
+    if live:
+        state.save_json("order_guard.json", og)
+    return trades
 
-    # 1) 매도/축소 (현금 확보) — 청산은 밴드 무시
-    for code, h in list(holdings.items()):
-        p = price(code)
-        tgt = target_shares.get(code, 0)
-        if tgt < h.qty:
-            if tgt > 0 and equity > 0 and abs((p * tgt - p * h.qty) / equity) < band:
-                continue
-            sell_q = h.qty - tgt
-            if broker.sell(code, sell_q, p):
-                journal.trade(mode_label, code, name_map.get(code, h.name), "SELL", sell_q, p,
-                              "목표축소/청산" + ("/리스크" if rk["force_liquidate"] else ""))
-                trades.append(("SELL", code, sell_q, p))
 
-    # 2) 매수/증대 (리스크로 매수차단이면 생략)
-    if not rk["block_buys"]:
-        cash = broker.get_cash()
-        for code, tgt in target_shares.items():
-            cur = holdings[code].qty if code in holdings else 0
-            if tgt <= cur:
-                continue
-            p = price(code)
-            if cur > 0 and equity > 0 and abs((p * tgt - p * cur) / equity) < band:
-                continue
-            cost_per = p * (1 + buy_cost)
-            buy_q = min(tgt - cur, int(cash // cost_per))
-            if buy_q <= 0:
-                continue
-            if broker.buy(code, buy_q, p):
-                journal.trade(mode_label, code, name_map.get(code, code), "BUY", buy_q, p, plan["reason"][:40])
-                trades.append(("BUY", code, buy_q, p))
-                cash -= cost_per * buy_q
-    elif rk["block_buys"]:
-        logger.warning("[리스크] 신규매수 차단: %s", "; ".join(rk["reasons"]))
-
-    # 사후 상태
+def _snapshot(label, regime_level, exposure, broker, name_map, rk, reason, trades):
     holdings_after = broker.get_holdings()
     equity_after = broker.get_cash() + sum(h.value for h in holdings_after.values())
-    snapshot = {
-        "mode": mode_label,
-        "regime_level": plan["regime_level"],
-        "exposure": plan["exposure"],
-        "equity": equity_after,
-        "cash": broker.get_cash(),
-        "day_ret": rk["day_ret"],
-        "drawdown": rk["drawdown"],
-        "holdings": {c: {"name": name_map.get(c, h.name), "qty": h.qty, "cur": h.cur_price,
-                         "value": h.value} for c, h in holdings_after.items()},
-        "reason": plan["reason"],
-        "risk_reasons": rk["reasons"],
-        "trades": trades,
+    snap = {
+        "mode": label, "regime_level": regime_level, "exposure": exposure,
+        "equity": equity_after, "cash": broker.get_cash(),
+        "day_ret": rk["day_ret"], "drawdown": rk["drawdown"],
+        "holdings": {c: {"name": name_map.get(c, h.name), "qty": h.qty,
+                         "cur": h.cur_price, "value": h.value}
+                     for c, h in holdings_after.items()},
+        "reason": reason, "risk_reasons": rk["reasons"], "trades": trades,
     }
-    state.save_json("positions.json", snapshot)
-    journal.daily(snapshot)
+    state.save_json("positions.json", snap)
+    return snap
 
-    notifier.send(_summary_msg(snapshot, trades))
-    return snapshot
+
+def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> dict:
+    name_map = {u["code"]: u["name"] for u in cfg.get("universe", [])}
+    band = float(cfg.get("strategy", {}).get("no_trade_band", 0.05))
+    client, broker, label, buy_cost, notifier, journal = _setup(cfg, live, enable_orders)
+
+    holdings = broker.get_holdings()
+    equity = broker.get_cash() + sum(h.value for h in holdings.values())
+    rk = risk.evaluate(equity, cfg)
+    plan = planner.plan_today(client, cfg)
+
+    quotes = _quotes(client, list(holdings) + plan["ranked"])
+    prices = {c: q["price"] for c, q in quotes.items()}
+
+    peaks = state.load_json("peaks.json", {})
+    hold_exit = {c: {"avg_price": h.avg_price, "qty": h.qty} for c, h in holdings.items()}
+    force_sell = check_exits(hold_exit, prices, cfg, peaks)
+    state.save_json("peaks.json", {c: peaks[c] for c in holdings if c in peaks})
+
+    if rk["force_liquidate"]:
+        target_shares, force_sell = {}, {c: "리스크청산" for c in holdings}
+    else:
+        target_shares = baseline_target_shares(plan["ranked"], prices, plan["exposure"],
+                                                equity, cfg, plan.get("weights"))
+    holdings_qty = {c: h.qty for c, h in holdings.items()}
+    orders = plan_orders(holdings_qty, target_shares, prices, equity, band, force_sell)
+    if rk["block_buys"]:
+        orders = [o for o in orders if o[0] == "SELL"]
+        logger.warning("[리스크] 신규매수 차단: %s", "; ".join(rk["reasons"]))
+
+    trades = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
+                              name_map, plan["reason"], force_sell, buy_cost)
+    snap = _snapshot(label, plan["regime_level"], plan["exposure"], broker, name_map, rk,
+                     plan["reason"], trades)
+    journal.daily(snap)
+    notifier.send(_summary_msg(snap, trades))
+    return snap
+
+
+def run_guard(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> dict:
+    """장중 매도전용 — 손절·트레일링·서킷만 점검(신규매수 없음)."""
+    name_map = {u["code"]: u["name"] for u in cfg.get("universe", [])}
+    band = float(cfg.get("strategy", {}).get("no_trade_band", 0.05))
+    client, broker, _label0, buy_cost, notifier, journal = _setup(cfg, live, enable_orders)
+    label = "GUARD-LIVE" if live else "GUARD"
+
+    holdings = broker.get_holdings()
+    equity = broker.get_cash() + sum(h.value for h in holdings.values())
+    rk = risk.evaluate(equity, cfg)
+
+    quotes = _quotes(client, list(holdings))
+    prices = {c: q["price"] for c, q in quotes.items()}
+
+    peaks = state.load_json("peaks.json", {})
+    hold_exit = {c: {"avg_price": h.avg_price, "qty": h.qty} for c, h in holdings.items()}
+    force_sell = check_exits(hold_exit, prices, cfg, peaks)
+    state.save_json("peaks.json", {c: peaks[c] for c in holdings if c in peaks})
+    if rk["force_liquidate"]:
+        force_sell = {c: "리스크청산" for c in holdings}
+
+    holdings_qty = {c: h.qty for c, h in holdings.items()}
+    orders = plan_orders(holdings_qty, holdings_qty, prices, equity, band, force_sell)  # 매도만
+    prev = state.load_json("positions.json", {})
+    trades = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
+                              name_map, "가드매도", force_sell, buy_cost)
+    reason = "장중 가드 점검" + (f" ({'; '.join(force_sell.values())})" if force_sell else "(이상無)")
+    snap = _snapshot(label, prev.get("regime_level", -1), prev.get("exposure", 0),
+                     broker, name_map, rk, reason, trades)
+    journal.daily(snap)
+    if trades or rk["reasons"]:
+        notifier.send(_summary_msg(snap, trades))
+    return snap
 
 
 def _summary_msg(snap: dict, trades: list) -> str:
@@ -133,13 +200,9 @@ def _summary_msg(snap: dict, trades: list) -> str:
         f"레짐: {lvl.get(snap['regime_level'], snap['regime_level'])} | 목표노출 {snap['exposure']*100:.0f}%",
         f"평가액: {snap['equity']:,.0f}원 (당일 {snap['day_ret']*100:+.2f}%, 낙폭 {snap['drawdown']*100:.1f}%)",
     ]
-    if trades:
-        lines.append("주문: " + ", ".join(f"{s} {c} {q}주" for s, c, q, _ in trades))
-    else:
-        lines.append("주문: 없음(목표 유지)")
+    lines.append("주문: " + (", ".join(f"{s} {c} {q}주" for s, c, q, _ in trades) if trades else "없음"))
     if snap["holdings"]:
-        lines.append("보유: " + ", ".join(
-            f"{h['name']} {h['qty']}주" for h in snap["holdings"].values()))
+        lines.append("보유: " + ", ".join(f"{h['name']} {h['qty']}주" for h in snap["holdings"].values()))
     else:
         lines.append("보유: 없음(현금)")
     if snap["risk_reasons"]:

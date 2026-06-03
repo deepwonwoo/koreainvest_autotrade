@@ -70,8 +70,32 @@ def collect_market(cfg: dict) -> dict:
             "above_ma200": bool(close.iloc[-1] > ma200) if ma200 == ma200 else None,
         },
         "us": _us_data(),
-        "note": "Cowork/AI는 이 데이터로 decision.json(regime_level,max_exposure,reason) 작성. "
-                "노출은 하향만 권장(안전).",
+        "note": "Cowork/AI는 이 데이터 + 직접 조사(수급·뉴스·투자의견)로 decision.json v2"
+                "(target_exposure 0~1, tilts{code:0.5~1.5}, vetoes[]) 작성. "
+                "노출은 레짐 하드 천장까지만 반영, AI는 직접 주문 금지.",
     }
+
+    # 종목별 신호(AI 참고용) — 캐시 일봉 기반, 추가 API 없음
+    from src.data.indicators import momentum as mom_ind
+    mom_n = int(cfg["strategy"].get("momentum_lookback", 120))
+    stocks = {}
+    for u in cfg["universe"]:
+        code = u["code"]
+        if code == etf:
+            continue
+        try:
+            sdf = get_history(client, code, start, end)
+            s = sdf.set_index("date")["close"].astype(float)
+            stocks[code] = {
+                "name": u["name"],
+                "close": float(s.iloc[-1]),
+                "mom_pct": round(float(mom_ind(s, mom_n).iloc[-1]) * 100, 1),
+                "above_ma20": bool(s.iloc[-1] > sma(s, 20).iloc[-1]),
+                "above_ma60": bool(s.iloc[-1] > sma(s, 60).iloc[-1]),
+            }
+        except Exception:  # noqa: BLE001
+            continue
+    snap["stocks"] = stocks
+
     state.save_json("market_snapshot.json", snap)
     return snap

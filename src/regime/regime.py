@@ -56,8 +56,17 @@ def confirmed_regime(index_close: pd.Series, cfg: dict) -> pd.Series:
     return pd.Series(out, index=index_close.index, dtype=int)
 
 
-def exposure_for_level(level: int, cfg: dict) -> float:
-    table = cfg.get("regime", {}).get("exposure_by_level", {0: 0.0, 1: 0.5, 2: 0.85, 3: 1.0})
-    # YAML 키가 문자열일 수 있어 모두 변환
+def exposure_floor_for_level(level: int, cfg: dict) -> float:
+    """레짐별 baseline 노출(보수 기준). 룰 엔진의 기본 노출."""
+    table = cfg.get("regime", {}).get(
+        "exposure_floor_by_level", {0: 0.0, 1: 0.35, 2: 0.55, 3: 0.85})
+    table = {int(k): float(v) for k, v in table.items()}
+    return table.get(int(level), 0.0)
+
+
+def exposure_ceiling_for_level(level: int, cfg: dict) -> float:
+    """레짐별 하드 노출 천장(AI도 못 넘음)."""
+    table = cfg.get("regime", {}).get(
+        "exposure_ceiling_by_level", {0: 0.0, 1: 0.55, 2: 0.85, 3: 1.0})
     table = {int(k): float(v) for k, v in table.items()}
     return table.get(int(level), 0.0)

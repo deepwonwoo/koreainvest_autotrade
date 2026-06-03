@@ -38,10 +38,9 @@ def cmd_status(cfg):
     else:
         print("  보유 종목 없음")
     plan = planner.plan_today(client, cfg)
-    print(f"\n[오늘 계획] mode={plan['mode']} 레짐={plan['regime_level']} "
-          f"노출={plan['exposure']*100:.0f}%")
+    print(f"\n[오늘 계획] 레짐={plan['regime_level']} 노출={plan['exposure']*100:.0f}%")
     print(f"  사유: {plan['reason']}")
-    print(f"  목표: {plan['targets'] or '현금 보유'}\n")
+    print(f"  후보(점수순): {plan['ranked'][:5] or '현금 보유'}\n")
 
 
 def cmd_plan(cfg):
@@ -70,10 +69,24 @@ def cmd_live(cfg, armed: bool):
     logger.info("LIVE 완료. 평가액 %s원", f"{snap['equity']:,.0f}")
 
 
+def cmd_guard(cfg, armed: bool):
+    """장중 매도전용 가드(손절·트레일링·서킷). 플래그 없으면 PAPER 점검."""
+    from src.engine.trader import run_guard
+    if armed:
+        logger.warning("⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.")
+    snap = run_guard(cfg, live=armed, enable_orders=armed)
+    logger.info("가드 완료. 평가액 %s원 주문 %d건", f"{snap['equity']:,.0f}", len(snap["trades"]))
+
+
 def cmd_backtest(cfg, start):
     import runpy
     sys.argv = ["run_backtest.py"] + ([start] if start else [])
     runpy.run_path("scripts/run_backtest.py", run_name="__main__")
+
+
+def cmd_review(cfg):
+    from src.engine.review import build_report
+    print("\n" + build_report() + "\n")
 
 
 def cmd_collect(cfg):
@@ -83,27 +96,36 @@ def cmd_collect(cfg):
 
 
 def cmd_decide(args):
+    import json
     from src.agent import schema
     if args.exposure is None:
-        print("사용법: python main.py decide --exposure 0.0~1.0 [--level 0~3] [--reason '...']")
+        print("사용법: python main.py decide --exposure 0.0~1.0 [--level 0~3] [--reason '...'] "
+              "[--vetoes 005930,000270] [--tilts '{\"005930\":1.3}'] [--news '...']")
         sys.exit(2)
-    d = schema.write_decision(max_exposure=args.exposure,
+    tilts = json.loads(args.tilts) if args.tilts else {}
+    vetoes = args.vetoes.split(",") if args.vetoes else []
+    d = schema.write_decision(target_exposure=args.exposure,
                               regime_level=args.level if args.level is not None else 1,
-                              reason=args.reason or "", source="cowork")
-    print(f"✅ decision.json 작성: 노출 {d['max_exposure']*100:.0f}% 레짐 {d['regime_level']} "
-          f"(엔진은 룰 노출보다 낮을 때만 반영 = 위험 낮추기 전용)")
+                              tilts=tilts, vetoes=vetoes,
+                              reason=args.reason or "", news_summary=args.news or "")
+    print(f"✅ decision.json: 노출 {d['target_exposure']*100:.0f}% 레짐 {d['regime_level']} "
+          f"틸트{len(d['tilts'])} veto{len(d['vetoes'])} "
+          f"(엔진은 레짐 천장까지만 반영, AI 직접주문 없음)")
 
 
 def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
-    ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "backtest",
-                                     "collect", "decide"])
+    ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "guard",
+                                     "backtest", "collect", "decide", "review"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
     ap.add_argument("--exposure", type=float, help="decide: 목표 노출 0.0~1.0")
     ap.add_argument("--level", type=int, help="decide: 위험도 0~3")
     ap.add_argument("--reason", type=str, help="decide: 판단 근거")
+    ap.add_argument("--tilts", type=str, help='decide: 종목 틸트 JSON 예 {"005930":1.3}')
+    ap.add_argument("--vetoes", type=str, help="decide: 제외 종목 코드 쉼표구분")
+    ap.add_argument("--news", type=str, help="decide: 뉴스/시황 요약")
     args = ap.parse_args()
 
     setup_logger()
@@ -117,10 +139,14 @@ def main():
         cmd_dryrun(cfg)
     elif args.mode == "live":
         cmd_live(cfg, args.i_understand_real_orders)
+    elif args.mode == "guard":
+        cmd_guard(cfg, args.i_understand_real_orders)
     elif args.mode == "backtest":
         cmd_backtest(cfg, args.start)
     elif args.mode == "collect":
         cmd_collect(cfg)
+    elif args.mode == "review":
+        cmd_review(cfg)
     elif args.mode == "decide":
         cmd_decide(args)
 

@@ -33,17 +33,17 @@ class LiveBroker(Broker):
             out[code] = Holding(code, h["name"], h["qty"], h["avg_price"], h["cur_price"])
         return out
 
-    def buy(self, code: str, qty: int, price: int) -> bool:
+    def buy(self, code: str, qty: int, price: int, order_type: str | None = None) -> bool:
         try:
-            self.client.buy(code, qty, price, self.order_type)
+            self.client.buy(code, qty, price, order_type or self.order_type)
             return True
         except Exception as e:  # noqa: BLE001
             logger.error("[LIVE 매수 실패] %s %d주: %s", code, qty, e)
             return False
 
-    def sell(self, code: str, qty: int, price: int) -> bool:
+    def sell(self, code: str, qty: int, price: int, order_type: str | None = None) -> bool:
         try:
-            self.client.sell(code, qty, price, self.order_type)
+            self.client.sell(code, qty, price, order_type or self.order_type)
             return True
         except Exception as e:  # noqa: BLE001
             logger.error("[LIVE 매도 실패] %s %d주: %s", code, qty, e)

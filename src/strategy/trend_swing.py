@@ -4,9 +4,8 @@
 각 종목에 대해 매일:
   적격 = (종가 > MA20) AND (종가 > MA60) AND (60일 모멘텀 > 0)
   점수 = 60일 모멘텀
-백테스트 루프/실매매가 매일 '적격 후보를 점수순으로 상위 N개' 선택해 비중 배분한다.
-
-ETF(069500)도 동등 후보로 취급(필수 아님).
+백테스트 루프/실매매가 rank_candidates 로 적격 후보를 점수순 정렬하고,
+portfolio.sizing 이 자본에 맞춰 정수주로 배분한다(소수정예).
 """
 from __future__ import annotations
 
@@ -40,21 +39,9 @@ def compute_signals(panel: dict[str, pd.DataFrame], cfg: dict
     return close_df, elig_df, score_df
 
 
-def select_targets(date, elig_row: pd.Series, score_row: pd.Series,
-                   exposure: float, cfg: dict) -> dict[str, float]:
-    """하루치 목표 비중 {code: weight}. exposure=0이면 전량 현금."""
-    if exposure <= 0:
-        return {}
-    scfg = cfg.get("strategy", {})
-    rcfg = cfg.get("risk", {})
-    n_max = int(scfg.get("max_positions", 5))
-    per_cap = float(rcfg.get("per_name_cap", 0.35))
-
-    cands = [c for c in elig_row.index if bool(elig_row[c]) and pd.notna(score_row[c])]
-    if not cands:
-        return {}
+def rank_candidates(elig_row: pd.Series, score_row: pd.Series) -> list[str]:
+    """적격(elig True) & score 유효 종목을 점수 내림차순 코드 리스트로 반환."""
+    cands = [c for c in elig_row.index
+             if bool(elig_row[c]) and pd.notna(score_row[c])]
     cands.sort(key=lambda c: score_row[c], reverse=True)
-    chosen = cands[:n_max]
-    w = exposure / len(chosen)
-    w = min(w, per_cap)
-    return {c: w for c in chosen}
+    return cands
