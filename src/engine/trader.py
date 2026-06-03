@@ -64,6 +64,7 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
     if broker.is_live and not guards.is_tradeable_time(now, cfg):
         logger.warning("[가드] 장시간 외 → 실주문 보류")
         return []
+    live = broker.is_live  # 주문상한 카운트는 실거래에만 적용(paper 테스트가 예산 소진 안 하게)
     og = state.load_json("order_guard.json", {})
     today = state.today_str()
     if og.get("date") != today:
@@ -81,7 +82,7 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
             qty = min(qty, int(cash // (price * (1 + buy_cost))))
             if qty <= 0:
                 continue
-        if not guards.order_within_caps(price * qty, equity, og["count"], cfg):
+        if live and not guards.order_within_caps(price * qty, equity, og["count"], cfg):
             logger.warning("[가드] %s 주문상한 초과 → 건너뜀", code)
             continue
         if side == "SELL":
@@ -96,7 +97,8 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
             reason = force_sell.get(code, "목표축소/청산") if side == "SELL" else reason_default[:40]
             journal.trade(label, code, name_map.get(code, code), side, qty, price, reason)
             trades.append((side, code, qty, price))
-    state.save_json("order_guard.json", og)
+    if live:
+        state.save_json("order_guard.json", og)
     return trades
 
 
