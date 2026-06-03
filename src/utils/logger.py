@@ -48,3 +48,9 @@ class Journal:
         snapshot = {"ts": dt.datetime.now(KST).isoformat(), **snapshot}
         with open(self.daily_jsonl, "a", encoding="utf-8") as f:
             f.write(json.dumps(snapshot, ensure_ascii=False, default=str) + "\n")
+
+    def archive(self, filename: str, record: dict):
+        """임의 jsonl 아카이브에 ts와 함께 1줄 append (decisions/snapshots 등)."""
+        rec = {"ts": dt.datetime.now(KST).isoformat(), **record}
+        with open(self.dir / filename, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")

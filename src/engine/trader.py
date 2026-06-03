@@ -14,7 +14,7 @@ from src.broker.live import LiveBroker
 from src.engine import planner
 from src.engine.baseline import plan_orders
 from src.engine import guards
-from src.portfolio.sizing import baseline_target_shares
+from src.portfolio.sizing import baseline_target_shares, apply_sector_cap
 from src.risk import manager as risk
 from src.risk.manager import check_exits
 from src.notify.discord import Notifier
@@ -112,7 +112,9 @@ def _snapshot(label, regime_level, exposure, broker, name_map, rk, reason, trade
         "equity": equity_after, "cash": broker.get_cash(),
         "day_ret": rk["day_ret"], "drawdown": rk["drawdown"],
         "holdings": {c: {"name": name_map.get(c, h.name), "qty": h.qty,
-                         "cur": h.cur_price, "value": h.value}
+                         "avg_price": h.avg_price, "cur": h.cur_price,
+                         "pnl_rate": round(h.cur_price / h.avg_price - 1, 4) if h.avg_price else 0,
+                         "value": h.value}
                      for c, h in holdings_after.items()},
         "reason": reason, "risk_reasons": rk["reasons"], "trades": trades,
     }
@@ -130,7 +132,8 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
     rk = risk.evaluate(equity, cfg)
     plan = planner.plan_today(client, cfg)
 
-    quotes = _quotes(client, list(holdings) + plan["ranked"])
+    # baseline_ranked까지 시세 확보(veto/틸트로 빠진 종목도 baseline 측정 위해)
+    quotes = _quotes(client, list(holdings) + plan["ranked"] + plan.get("baseline_ranked", []))
     prices = {c: q["price"] for c, q in quotes.items()}
 
     peaks = state.load_json("peaks.json", {})
@@ -143,6 +146,12 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
     else:
         target_shares = baseline_target_shares(plan["ranked"], prices, plan["exposure"],
                                                 equity, cfg, plan.get("weights"))
+        target_shares = apply_sector_cap(target_shares, prices, equity,
+                                         cfg.get("sectors", {}),
+                                         float(cfg.get("risk", {}).get("max_sector_exposure", 1.0)))
+    baseline_shares = baseline_target_shares(plan.get("baseline_ranked", plan["ranked"]),
+                                             prices, plan.get("baseline_exposure", plan["exposure"]),
+                                             equity, cfg)
     holdings_qty = {c: h.qty for c, h in holdings.items()}
     orders = plan_orders(holdings_qty, target_shares, prices, equity, band, force_sell)
     if rk["block_buys"]:
@@ -153,6 +162,12 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
                               name_map, plan["reason"], force_sell, buy_cost)
     snap = _snapshot(label, plan["regime_level"], plan["exposure"], broker, name_map, rk,
                      plan["reason"], trades)
+    snap["baseline_targets"] = baseline_shares
+    snap["final_targets"] = target_shares
+    state.save_json("positions.json", snap)   # baseline/final 포함해 완전 저장
+    dec = state.load_json("decision.json", None)
+    if dec:
+        journal.archive("decisions.jsonl", dec)
     journal.daily(snap)
     notifier.send(_summary_msg(snap, trades))
     return snap

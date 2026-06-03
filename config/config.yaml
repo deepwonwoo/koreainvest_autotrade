@@ -68,6 +68,7 @@ risk:
   trailing_stop: -0.18   # 트레일링 스톱(고점 대비). 타이트 손절 휩쏘 방지(백테스트)
   daily_max_loss: -0.03  # 일일 최대손실 → 당일 신규매수 중단
   max_drawdown: -0.12    # 누적 MDD 서킷브레이커
+  max_sector_exposure: 0.6  # 한 섹터(반도체 등) 노출 상한(평가액 대비)
 
 # --- 거래비용(백테스트·실매매 공통 가정) ---
 costs:
@@ -93,6 +94,29 @@ guardrails:
   price_max_change_pct: 31.0   # 전일대비 ±31%↑면 시세 글리치로 보고 주문 보류(KR 한도 30%)
   daily_max_orders: 20         # 하루 총 주문 건수 상한(폭주 방지). 5종 풀리밸런스 ≤10건 + 여유
   max_order_notional_pct: 0.5  # 단건 주문 ≤ 평가액의 50%
+
+# --- 섹터 분류 (쏠림 가드용) ---
+sectors:
+  "005930": semi          # 삼성전자
+  "000660": semi          # SK하이닉스
+  "009150": semi          # 삼성전기
+  "011070": semi          # LG이노텍
+  "034220": semi          # LG디스플레이
+  "051910": battery_chem  # LG화학
+  "373220": battery_chem  # LG에너지솔루션
+  "009830": battery_chem  # 한화솔루션
+  "207940": bio           # 삼성바이오로직스
+  "068270": bio           # 셀트리온
+  "005380": auto          # 현대차
+  "000270": auto          # 기아
+  "035420": internet      # NAVER
+  "035720": internet      # 카카오
+  "028260": materials     # 삼성물산
+  "005490": materials     # POSCO홀딩스
+  "010950": energy        # S-Oil
+  "017670": telecom       # SK텔레콤
+  "006360": construction  # GS건설
+  "003490": airline       # 대한항공
 
 # --- 운영 ---
 ops:

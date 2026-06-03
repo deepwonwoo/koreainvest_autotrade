@@ -45,7 +45,8 @@ def plan_today(client, cfg: dict) -> dict:
     ov = apply_overlay(b["ranked"], b["scores"], b["exposure"], ceiling, dec)
     reason = b["reason"] + (f" | AI({dec['source']}): {ov['note']}" if dec else "")
     plan = {"ranked": ov["ranked"], "weights": ov["weights"], "regime_level": level,
-            "exposure": ov["exposure"], "reason": reason, "mode": "stock_momentum"}
+            "exposure": ov["exposure"], "reason": reason, "mode": "stock_momentum",
+            "baseline_exposure": b["exposure"], "baseline_ranked": b["ranked"]}
     logger.info("[계획] 레짐=%d 노출=%.0f%% 후보=%s%s",
                 level, plan["exposure"] * 100, plan["ranked"][:5],
                 " (AI반영)" if dec else "")
