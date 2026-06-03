@@ -84,7 +84,11 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
         if not guards.order_within_caps(price * qty, equity, og["count"], cfg):
             logger.warning("[가드] %s 주문상한 초과 → 건너뜀", code)
             continue
-        ok = broker.sell(code, qty, price) if side == "SELL" else broker.buy(code, qty, price)
+        if side == "SELL":
+            otype = "market" if code in force_sell else "limit"  # 손절·서킷은 확실 체결(시장가)
+            ok = broker.sell(code, qty, price, otype)
+        else:
+            ok = broker.buy(code, qty, price, "limit")
         if ok:
             og["count"] += 1
             if side == "BUY":

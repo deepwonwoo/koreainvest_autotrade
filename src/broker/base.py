@@ -33,10 +33,10 @@ class Broker:
     def get_price(self, code: str) -> int:
         raise NotImplementedError
 
-    def buy(self, code: str, qty: int, price: int) -> bool:
+    def buy(self, code: str, qty: int, price: int, order_type: str | None = None) -> bool:
         raise NotImplementedError
 
-    def sell(self, code: str, qty: int, price: int) -> bool:
+    def sell(self, code: str, qty: int, price: int, order_type: str | None = None) -> bool:
         raise NotImplementedError
 
     def equity(self) -> float:
