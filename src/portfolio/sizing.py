@@ -33,3 +33,16 @@ def size_positions(ranked_codes: list[str], prices: dict[str, int],
             continue
         out[code] = shares
     return out
+
+
+def baseline_target_shares(ranked_codes: list[str], prices: dict[str, int],
+                           exposure: float, equity: float, cfg: dict) -> dict[str, int]:
+    """레짐 노출 + 소수정예 규칙으로 종목별 목표 정수주 산출."""
+    scfg = cfg.get("strategy", {})
+    rcfg = cfg.get("risk", {})
+    investable = exposure * equity
+    n = target_position_count(investable,
+                              float(scfg.get("min_position_value", 250000)),
+                              int(scfg.get("max_positions", 5)))
+    return size_positions(ranked_codes, prices, investable, n,
+                          float(rcfg.get("per_name_cap", 0.35)), equity)
