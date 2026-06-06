@@ -97,6 +97,16 @@ def collect_market(cfg: dict) -> dict:
             }
         except Exception:  # noqa: BLE001
             continue
+    # 계좌 평가액 + 종목별 매수가능 플래그(AI가 못 사는 종목에 틸트 낭비 방지)
+    from src.portfolio.sizing import affordable_map
+    try:
+        equity = float(client.get_balance_summary().get("total_eval", 0)) or float(client.get_cash())
+    except Exception:  # noqa: BLE001
+        equity = 0.0
+    snap["account"] = {"equity": equity}
+    aff = affordable_map({c: v["close"] for c, v in stocks.items()}, equity, cfg)
+    for c in stocks:
+        stocks[c]["affordable"] = aff.get(c, False)
     snap["stocks"] = stocks
 
     state.save_json("market_snapshot.json", snap)
