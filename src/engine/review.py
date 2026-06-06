@@ -64,6 +64,30 @@ def summarize_brief(decisions: list, daily: list, days: int = 7) -> dict:
             "equity_start": eqs[0] if eqs else None, "equity_end": eqs[-1] if eqs else None}
 
 
+def build_brief(journal_dir: str = "journal", state_dir: str = "state", days: int = 7) -> str:
+    """AI 장전 자가복기 리포트 — 최근 결정·성과·현 보유를 한 화면에."""
+    decisions = _read_daily(Path(journal_dir) / "decisions.jsonl")
+    daily = _read_daily(Path(journal_dir) / "daily.jsonl")
+    s = summarize_brief(decisions, daily, days)
+    lines = [f"# AI 장전 브리핑 (최근 {days}일 자가복기)", ""]
+    if s["equity_start"] and s["equity_end"]:
+        chg = (s["equity_end"] / s["equity_start"] - 1) * 100
+        lines.append(f"- 평가액: {s['equity_start']:,.0f} → {s['equity_end']:,.0f}원 ({chg:+.1f}%)")
+    lines.append(f"- AI 개입 결정: {s['ai_active_days']}/{s['n_decisions']}건 (노출↓·틸트·veto)")
+    lines.append("\n## 최근 AI 결정 (내 판단이 맞았는지 복기)")
+    for d in decisions[-days:]:
+        lines.append(f"- {str(d.get('ts', ''))[:10]} 노출 {d.get('target_exposure')} "
+                     f"tilt{len(d.get('tilts') or {})} veto{d.get('vetoes') or []} | "
+                     f"{(d.get('reason') or '')[:60]}")
+    pos = json.loads((Path(state_dir) / "positions.json").read_text(encoding="utf-8")) \
+        if (Path(state_dir) / "positions.json").exists() else {}
+    if pos.get("holdings"):
+        lines.append("\n## 현재 보유(손익)")
+        for c, h in pos["holdings"].items():
+            lines.append(f"- {h.get('name', c)} {h.get('qty')}주 손익 {h.get('pnl_rate', 0) * 100:+.1f}%")
+    return "\n".join(lines)
+
+
 def _read_trades(path: Path) -> list[dict]:
     if not path.exists():
         return []

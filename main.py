@@ -89,6 +89,11 @@ def cmd_review(cfg):
     print("\n" + build_report() + "\n")
 
 
+def cmd_brief(cfg):
+    from src.engine.review import build_brief
+    print("\n" + build_brief() + "\n")
+
+
 def cmd_collect(cfg):
     from src.engine.collect import collect_market
     snap = collect_market(cfg)
@@ -116,7 +121,7 @@ def cmd_decide(args):
 def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
     ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "guard",
-                                     "backtest", "collect", "decide", "review"])
+                                     "backtest", "collect", "decide", "review", "brief"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
@@ -147,6 +152,8 @@ def main():
         cmd_collect(cfg)
     elif args.mode == "review":
         cmd_review(cfg)
+    elif args.mode == "brief":
+        cmd_brief(cfg)
     elif args.mode == "decide":
         cmd_decide(args)
 
