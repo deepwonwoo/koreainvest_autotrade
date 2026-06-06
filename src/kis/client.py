@@ -151,7 +151,7 @@ class KISClient:
 
     def _request(self, method: str, path: str, tr_id: str, *,
                  params: dict | None = None, body: dict | None = None,
-                 hashkey: bool = False, max_retries: int = 4) -> dict:
+                 hashkey: bool = False, max_retries: int = 6) -> dict:
         url = self.url_base + path
         last_err: Exception | None = None
         for attempt in range(max_retries):
@@ -182,7 +182,7 @@ class KISClient:
                 raise  # 비즈니스 오류는 즉시 전파
             except Exception as e:  # noqa: BLE001
                 last_err = e
-                wait = 0.5 * (2 ** attempt)
+                wait = min(0.5 * (2 ** attempt), 8.0)  # 상한 8초(과긴 대기 방지)
                 logger.warning("요청 실패(%s) 재시도 %d/%d, %.1fs 대기: %s",
                                path.split("/")[-1], attempt + 1, max_retries, wait, e)
                 time.sleep(wait)

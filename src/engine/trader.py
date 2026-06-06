@@ -25,6 +25,20 @@ logger = logging.getLogger(__name__)
 KST = dt.timezone(dt.timedelta(hours=9))
 
 
+def safe_run(fn, notifier=None, label: str = "run"):
+    """fn 실행 중 예외 시 크래시 대신 로그+알림+None 반환(무인 안정성)."""
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001
+        logger.exception("[%s] 실행 실패", label)
+        if notifier is not None:
+            try:
+                notifier.send(f"⚠️ [{label}] 점검 실패(주문 없음): {e}")
+            except Exception:  # noqa: BLE001
+                pass
+        return None
+
+
 def _setup(cfg, live, enable_orders):
     secrets = cfg["secrets"]
     costs = cfg.get("costs", {})

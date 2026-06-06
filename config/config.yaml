@@ -65,7 +65,7 @@ risk:
   per_name_cap: 0.35     # 종목당 비중 천장
   # 손절은 '추세 청산(MA20이탈/모멘텀음전/레짐)'이 1차. 아래는 휩쏘 방지용 넓은 backstop.
   stop_loss: -0.20       # 고정 손절(진입가 대비, 급락 대비 catastrophe backstop)
-  trailing_stop: -0.18   # 트레일링 스톱(고점 대비). 타이트 손절 휩쏘 방지(백테스트)
+  trailing_stop: -0.10   # 트레일링 스톱(고점 대비). 백테스트 검증: -18→-10이 Sharpe·MDD 개선
   daily_max_loss: -0.03  # 일일 최대손실 → 당일 신규매수 중단
   max_drawdown: -0.12    # 누적 MDD 서킷브레이커
   max_sector_exposure: 0.6  # 한 섹터(반도체 등) 노출 상한(평가액 대비)
