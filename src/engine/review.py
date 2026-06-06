@@ -53,6 +53,17 @@ def ai_effect(daily: list[dict]) -> dict:
             "avg_exposure": sum(exps) / len(exps) if exps else 0.0}
 
 
+def summarize_brief(decisions: list, daily: list, days: int = 7) -> dict:
+    """최근 days일 AI 결정 + 일별 평가액 요약(자가복기용)."""
+    rec_dec = decisions[-days:]
+    rec_day = daily[-days:]
+    eqs = [d["equity"] for d in rec_day if isinstance(d.get("equity"), (int, float))]
+    active = sum(1 for d in rec_dec
+                 if float(d.get("target_exposure", 1.0)) < 1.0 or d.get("tilts") or d.get("vetoes"))
+    return {"n_decisions": len(rec_dec), "n_days": len(rec_day), "ai_active_days": active,
+            "equity_start": eqs[0] if eqs else None, "equity_end": eqs[-1] if eqs else None}
+
+
 def _read_trades(path: Path) -> list[dict]:
     if not path.exists():
         return []
