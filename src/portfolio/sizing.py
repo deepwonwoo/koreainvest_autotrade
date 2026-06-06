@@ -60,6 +60,18 @@ def baseline_target_shares(ranked_codes: list[str], prices: dict[str, int],
                           float(rcfg.get("per_name_cap", 0.35)), equity, weights)
 
 
+def affordable_map(prices: dict, equity: float, cfg: dict) -> dict[str, bool]:
+    """현 평가액으로 각 종목을 1주 이상 의미있게 살 수 있나(sizing과 동일 예산 기준)."""
+    scfg = cfg.get("strategy", {})
+    rcfg = cfg.get("risk", {})
+    n = target_position_count(equity, float(scfg.get("min_position_value", 250000)),
+                              int(scfg.get("max_positions", 5)))
+    if n <= 0 or equity <= 0:
+        return {c: False for c in prices}
+    budget = min(equity / n, float(rcfg.get("per_name_cap", 0.35)) * equity)
+    return {c: bool(p > 0 and budget >= p) for c, p in prices.items()}
+
+
 def apply_sector_cap(target_shares: dict, prices: dict, equity: float,
                      sectors: dict, max_pct: float) -> dict:
     """한 섹터 노출이 max_pct(평가액 대비) 초과면, 그 섹터 한계(최소금액) 종목부터
