@@ -63,19 +63,26 @@ def cmd_live(cfg, armed: bool):
         print("   python main.py live --i-understand-real-orders\n")
         print("   (먼저 dryrun 으로 충분히 검증하세요.)")
         sys.exit(2)
-    from src.engine.trader import run_once
+    from src.engine.trader import run_once, safe_run
+    from src.notify.discord import Notifier
     logger.warning("⚠️ LIVE 모드 — 실제 주문이 발생합니다.")
-    snap = run_once(cfg, live=True, enable_orders=True)
-    logger.info("LIVE 완료. 평가액 %s원", f"{snap['equity']:,.0f}")
+    notifier = Notifier(cfg["secrets"].get("DISCORD_WEBHOOK_URL", ""))
+    snap = safe_run(lambda: run_once(cfg, live=True, enable_orders=True), notifier, "LIVE")
+    if snap:
+        logger.info("LIVE 완료. 평가액 %s원", f"{snap['equity']:,.0f}")
 
 
 def cmd_guard(cfg, armed: bool):
     """장중 매도전용 가드(손절·트레일링·서킷). 플래그 없으면 PAPER 점검."""
-    from src.engine.trader import run_guard
+    from src.engine.trader import run_guard, safe_run
+    from src.notify.discord import Notifier
     if armed:
         logger.warning("⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.")
-    snap = run_guard(cfg, live=armed, enable_orders=armed)
-    logger.info("가드 완료. 평가액 %s원 주문 %d건", f"{snap['equity']:,.0f}", len(snap["trades"]))
+    notifier = Notifier(cfg["secrets"].get("DISCORD_WEBHOOK_URL", ""))
+    snap = safe_run(lambda: run_guard(cfg, live=armed, enable_orders=armed),
+                    notifier, "GUARD-LIVE" if armed else "GUARD")
+    if snap:
+        logger.info("가드 완료. 평가액 %s원 주문 %d건", f"{snap['equity']:,.0f}", len(snap["trades"]))
 
 
 def cmd_backtest(cfg, start):
