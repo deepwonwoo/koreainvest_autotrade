@@ -24,6 +24,11 @@ class LiveBroker(Broker):
     def get_cash(self) -> float:
         return float(self.client.get_cash())
 
+    def equity(self) -> float:
+        """평가액은 계좌 총평가금액(미정산 매도대금 포함). 주문가능현금으로
+        계산하면 T+2 미정산 매도대금이 빠져 매도 후 평가액이 과소계상됨."""
+        return float(self.client.get_balance_summary()["total_eval"])
+
     def get_price(self, code: str) -> int:
         return self.client.get_current_price(code)["price"]
 

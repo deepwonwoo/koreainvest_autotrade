@@ -120,7 +120,7 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
 
 def _snapshot(label, regime_level, exposure, broker, name_map, rk, reason, trades):
     holdings_after = broker.get_holdings()
-    equity_after = broker.get_cash() + sum(h.value for h in holdings_after.values())
+    equity_after = broker.equity()  # 총평가(미정산 매도대금 포함) — 과소계상 방지
     snap = {
         "mode": label, "regime_level": regime_level, "exposure": exposure,
         "equity": equity_after, "cash": broker.get_cash(),
@@ -142,7 +142,7 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
     client, broker, label, buy_cost, notifier, journal = _setup(cfg, live, enable_orders)
 
     holdings = broker.get_holdings()
-    equity = broker.get_cash() + sum(h.value for h in holdings.values())
+    equity = broker.equity()  # 총평가(미정산 매도대금 포함) — 과소계상 방지
     rk = risk.evaluate(equity, cfg)
     plan = planner.plan_today(client, cfg)
 
@@ -195,7 +195,7 @@ def run_guard(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> 
     label = "GUARD-LIVE" if live else "GUARD"
 
     holdings = broker.get_holdings()
-    equity = broker.get_cash() + sum(h.value for h in holdings.values())
+    equity = broker.equity()  # 총평가(미정산 매도대금 포함) — 과소계상 방지
     rk = risk.evaluate(equity, cfg)
 
     quotes = _quotes(client, list(holdings))
