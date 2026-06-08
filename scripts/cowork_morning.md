@@ -1,9 +1,10 @@
-# Cowork 장전 작업 프롬프트 v2 (붙여넣기용)
+# Cowork 장전 작업 프롬프트 v4 (붙여넣기용)
 
 Claude Desktop → **Cowork → Scheduled Tasks** 에서 새 작업을 만들고:
-- 주기: **평일 매일 08:30** (장 시작 09:00 전)
+- 주기: **평일 매일 08:30~08:45** (장 시작 09:00 전, live 09:05 전)
 - 작업 폴더: 이 프로젝트 경로 (WSL이면 `\\wsl$\Ubuntu\home\deepwonwoo\koreainvest_autotrade`)
 - 프롬프트: 아래 `---` 사이 내용을 그대로 붙여넣기
+- ⚠️ **명령은 반드시 절대경로 conda python**(`/home/deepwonwoo/miniconda3/bin/python`)으로 실행. 그냥 `python3`은 pandas가 없어 크래시함(cron과 동일 이유).
 
 > ⚠️ **이 작업은 `decision.json`만 갱신**합니다. 실제 점검·체결(`live`)은 **OS 스케줄러(층1)** 가 따로 실행합니다(하이브리드). Cowork이 꺼져 있어도 12시간 지나면 룰로 자동 폴백되어 안전합니다.
 
@@ -13,15 +14,15 @@ Claude Desktop → **Cowork → Scheduled Tasks** 에서 새 작업을 만들고
 **너는 절대 직접 주문하지 않는다.** 실제 매매는 룰 엔진이 하드 룰(레짐 노출 천장·종목당 상한·손절) 안에서만 한다. 너는 `decide` 명령으로 의견만 남긴다.
 
 ## 1. 데이터 수집
-터미널에서 실행해 오늘 스냅샷을 만든다(WSL이면 `wsl bash -lc "cd ~/koreainvest_autotrade && python3 main.py collect"`):
+터미널에서 실행해 오늘 스냅샷을 만든다(작업폴더 = 프로젝트 경로):
 ```
-python main.py collect
+/home/deepwonwoo/miniconda3/bin/python main.py collect
 ```
 → `state/market_snapshot.json` 생성: 레짐 레벨, KOSPI/ETF 추세, 미국 S&P500·나스닥·VIX, **종목별 모멘텀·MA상태·수급·매수가능여부(`stocks`)·계좌 평가액(`account.equity`)**.
 
 그리고 **자가복기 브리핑**을 읽는다(내 지난 판단이 맞았는지):
 ```
-python main.py brief
+/home/deepwonwoo/miniconda3/bin/python main.py brief
 ```
 → 최근 7일 내 결정(노출·틸트·veto)과 그 뒤 평가액 변화·현 보유 손익. **반복 실수를 교정**하라(예: 지난 틸트가 안 먹혔으면 왜인지 보고 바꿔라).
 
@@ -36,7 +37,7 @@ python main.py brief
 
 ## 3. 한 줄 명령으로 기록
 ```
-python main.py decide --exposure <0.0~1.0> --level <0~3> \
+/home/deepwonwoo/miniconda3/bin/python main.py decide --exposure <0.0~1.0> --level <0~3> \
   --tilts '{"005930":1.3,"000270":0.7}' --vetoes <쉼표구분 코드(선택)> \
   --reason "<한 줄 근거>" --news "<시장/종목 뉴스 한두 줄>"
 ```
