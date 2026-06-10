@@ -25,6 +25,34 @@ def build_baseline(panel: dict, index_close: pd.Series, cfg: dict) -> dict:
             "scores": scores, "reason": reason}
 
 
+def should_rebalance(rebal: dict, today: str, every: int) -> tuple[bool, dict]:
+    """리밸런스 게이팅 — 백테스트의 rebal_counter와 동일 의미(거래일 1회 카운트).
+    반환 (do_rebal, 갱신된 상태). 실행 완료 후 호출측이 last_date/runs_since 리셋."""
+    r = dict(rebal)
+    if r.get("counted_date") != today:           # 하루 1회만 카운트
+        r["runs_since"] = int(r.get("runs_since", 0)) + 1
+        r["counted_date"] = today
+    first = "last_date" not in r
+    do = first or int(r.get("runs_since", 0)) >= int(every)
+    return do, r
+
+
+def derisk_shares(holdings_qty: dict, prices: dict, equity: float,
+                  target_exposure: float, band: float = 0.05) -> dict:
+    """보유를 target_exposure까지 '비례 축소'한 목표 주수(매도 전용).
+    target ≥ 현재노출-band 면 그대로(매수·미세매도 없음). 리밸런스일 사이의
+    AI/레짐 하향 방어에 사용 — 검증된 baseline을 건드리지 않는 sell-only."""
+    if equity <= 0 or not holdings_qty:
+        return dict(holdings_qty)
+    cur_val = sum(prices.get(c, 0) * q for c, q in holdings_qty.items())
+    cur_exp = cur_val / equity
+    if cur_exp <= 0 or target_exposure >= cur_exp - band:
+        return dict(holdings_qty)
+    factor = max(0.0, float(target_exposure) / cur_exp)
+    # 반올림(내림 아님): 1~2주 소액 보유에서 int() 내림은 비례축소를 전량청산으로 만듦
+    return {c: int(q * factor + 0.5) for c, q in holdings_qty.items()}
+
+
 def plan_orders(holdings: dict, target_shares: dict, prices: dict,
                 equity: float, band: float, force_sell: dict | None = None) -> list:
     """보유→목표 차이를 (side, code, qty) 리스트로. force_sell은 전량 청산."""
