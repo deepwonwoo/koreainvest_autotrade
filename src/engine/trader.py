@@ -46,15 +46,18 @@ def _setup(cfg, live, enable_orders):
     buy_cost = float(costs.get("commission", 0.00015)) + float(costs.get("slippage", 0.001))
     sell_cost = buy_cost + float(costs.get("tax_sell", 0.0015))
     client = KISClient(secrets, enable_orders=(live and enable_orders))
+    state.set_scope("" if live else "paper")  # PAPER가 LIVE 상태·학습데이터 오염 방지
     if live:
         broker = LiveBroker(client, order_type=cfg.get("order", {}).get("default_type", "limit"))
         label = "LIVE"
+        journal = Journal()
     else:
         init_cash = float(cfg.get("paper", {}).get("initial_cash", 1_000_000))
         broker = PaperBroker(client, initial_cash=init_cash, buy_cost=buy_cost, sell_cost=sell_cost)
         label = "PAPER"
+        journal = Journal(journal_dir="journal/paper")
     notifier = Notifier(secrets.get("DISCORD_WEBHOOK_URL", ""))
-    return client, broker, label, buy_cost, notifier, Journal()
+    return client, broker, label, buy_cost, notifier, journal
 
 
 def _quotes(client, codes):
@@ -72,13 +75,16 @@ def _quotes(client, codes):
 
 def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_map,
                      reason_default, force_sell, buy_cost):
+    """주문 집행 + 가드레일. 반환 (체결 trades, 건너뛴 skipped[{side,code,qty,why}]) —
+    skipped는 스냅샷에 남겨 '왜 안 샀/안 팔았나'를 학습데이터로 보존."""
+    skipped = []
     if guards.halt_active():
         logger.warning("[HALT] state/HALT 존재 → 주문 전면 차단")
-        return []
+        return [], [{"side": s, "code": c, "qty": q, "why": "HALT"} for s, c, q in orders]
     now = dt.datetime.now(KST)
     if broker.is_live and not guards.is_tradeable_time(now, cfg):
         logger.warning("[가드] 장시간 외 → 실주문 보류")
-        return []
+        return [], [{"side": s, "code": c, "qty": q, "why": "장시간외"} for s, c, q in orders]
     live = broker.is_live  # 주문상한 카운트는 실거래에만 적용(paper 테스트가 예산 소진 안 하게)
     og = state.load_json("order_guard.json", {})
     today = state.today_str()
@@ -91,6 +97,7 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
         q = quotes.get(code)
         if not q or not guards.price_sane(q["price"], q["change_rate"], cfg):
             logger.warning("[가드] %s 시세 비정상 → 건너뜀", code)
+            skipped.append({"side": side, "code": code, "qty": qty, "why": "시세이상"})
             continue
         price = q["price"]
         if side == "BUY":
@@ -98,9 +105,11 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
                 cash = broker.get_cash()
             qty = min(qty, int(cash // (price * (1 + buy_cost))))
             if qty <= 0:
+                skipped.append({"side": side, "code": code, "qty": qty, "why": "현금부족"})
                 continue
         if live and not guards.order_within_caps(price * qty, equity, og["count"], cfg):
             logger.warning("[가드] %s 주문상한 초과 → 건너뜀", code)
+            skipped.append({"side": side, "code": code, "qty": qty, "why": "주문상한"})
             continue
         if side == "SELL":
             otype = "market" if code in force_sell else "limit"  # 손절·서킷은 확실 체결(시장가)
@@ -114,9 +123,11 @@ def _guarded_execute(broker, cfg, orders, quotes, equity, label, journal, name_m
             reason = force_sell.get(code, "목표축소/청산") if side == "SELL" else reason_default[:40]
             journal.trade(label, code, name_map.get(code, code), side, qty, price, reason)
             trades.append((side, code, qty, price))
+        else:
+            skipped.append({"side": side, "code": code, "qty": qty, "why": "주문실패"})
     if live:
         state.save_json("order_guard.json", og)
-    return trades
+    return trades, skipped
 
 
 def _snapshot(label, regime_level, exposure, broker, name_map, rk, reason, trades):
@@ -184,8 +195,8 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
         orders = [o for o in orders if o[0] == "SELL"]
         logger.warning("[리스크] 신규매수 차단: %s", "; ".join(rk["reasons"]))
 
-    trades = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
-                              name_map, plan["reason"], force_sell, buy_cost)
+    trades, skipped = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
+                                       name_map, plan["reason"], force_sell, buy_cost)
     if do_rebal and not guards.halt_active():   # HALT로 못 했으면 리셋 안 함(다음 기회)
         reb["last_date"] = state.today_str()
         reb["runs_since"] = 0
@@ -193,6 +204,8 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
     snap = _snapshot(label, plan["regime_level"], plan["exposure"], broker, name_map, rk,
                      plan["reason"], trades)
     snap["rebalanced"] = bool(do_rebal)
+    snap["orders_planned"] = [list(o) for o in orders]
+    snap["skipped"] = skipped
     snap["baseline_targets"] = baseline_shares
     snap["final_targets"] = target_shares
     state.save_json("positions.json", snap)   # baseline/final 포함해 완전 저장
@@ -236,11 +249,13 @@ def run_guard(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> 
             logger.info("[가드] AI 노출 %.0f%% 디리스크 매도 적용", dec["target_exposure"] * 100)
     orders = plan_orders(holdings_qty, target_qty, prices, equity, band, force_sell)  # 매도만
     prev = state.load_json("positions.json", {})
-    trades = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
-                              name_map, "가드매도", force_sell, buy_cost)
+    trades, skipped = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
+                                       name_map, "가드매도", force_sell, buy_cost)
     reason = "장중 가드 점검" + (f" ({'; '.join(force_sell.values())})" if force_sell else "(이상無)")
     snap = _snapshot(label, prev.get("regime_level", -1), prev.get("exposure", 0),
                      broker, name_map, rk, reason, trades)
+    snap["orders_planned"] = [list(o) for o in orders]
+    snap["skipped"] = skipped
     journal.daily(snap)
     if trades or rk["reasons"]:
         notifier.send(_summary_msg(snap, trades))
