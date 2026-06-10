@@ -16,8 +16,7 @@ data/history/
 logs/
 records/
 *.log
-journal/*.csv
-journal/*.jsonl
+journal/
 
 # ===== 파이썬 =====
 .venv/
