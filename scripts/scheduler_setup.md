@@ -35,8 +35,9 @@
 WSL 안에서 `crontab -e` (cron 데몬이 떠 있어야 함: `sudo service cron start`):
 ```cron
 # 분 시 일 월 요일  (시스템 TZ=KST 기준, 평일)  ※ live는 09:05(장중), 하루 1회
-5 9    * * 1-5 cd ~/koreainvest_autotrade && python3 main.py live  --i-understand-real-orders >> logs/cron.log 2>&1
-*/30 9-15 * * 1-5 cd ~/koreainvest_autotrade && python3 main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
+# ⚠️ python3 금지(pandas 없음) — 반드시 절대경로 conda python 사용
+5 9    * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py live  --i-understand-real-orders >> logs/cron.log 2>&1
+*/30 9-15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
 ```
 - **타임존 필수 확인**: `date` 가 `KST` 로 나와야 한다(UTC면 시각이 9시간 어긋나 장외 실행). 아니면 `sudo ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime`.
 - **cron 데몬**: `sudo service cron start` (WSL2는 재부팅 시 자동시작 보장 안 됨 → PC 켜둘 때마다 확인, 또는 A안 권장).
