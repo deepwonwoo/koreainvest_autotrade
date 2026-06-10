@@ -8,10 +8,22 @@ from pathlib import Path
 STATE_DIR = Path("state")
 KST = dt.timezone(dt.timedelta(hours=9))
 
+# PAPER(dryrun) 실행이 LIVE 상태·학습데이터를 오염시키지 않도록 스코프 분리.
+# 공유 입력(AI 결정·시장 스냅샷·킬스위치)은 모드 무관 루트 유지.
+_SCOPE = ""  # "" = LIVE(루트) | "paper" = state/paper/
+_SHARED = {"decision.json", "market_snapshot.json", "HALT"}
+
+
+def set_scope(scope: str) -> None:
+    """trader가 모드 진입 시 호출: live → "", paper(dryrun) → "paper"."""
+    global _SCOPE
+    _SCOPE = scope or ""
+
 
 def _path(name: str) -> Path:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    return STATE_DIR / name
+    base = STATE_DIR if (not _SCOPE or name in _SHARED) else STATE_DIR / _SCOPE
+    base.mkdir(parents=True, exist_ok=True)
+    return base / name
 
 
 def load_json(name: str, default=None):
