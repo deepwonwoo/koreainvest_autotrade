@@ -12,7 +12,8 @@ from src.kis.client import KISClient
 from src.broker.paper import PaperBroker
 from src.broker.live import LiveBroker
 from src.engine import planner
-from src.engine.baseline import plan_orders
+from src.engine.baseline import plan_orders, should_rebalance, derisk_shares
+from src.agent import schema
 from src.engine import guards
 from src.portfolio.sizing import baseline_target_shares, apply_sector_cap
 from src.risk import manager as risk
@@ -155,18 +156,29 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
     force_sell = check_exits(hold_exit, prices, cfg, peaks)
     state.save_json("peaks.json", {c: peaks[c] for c in holdings if c in peaks})
 
-    if rk["force_liquidate"]:
-        target_shares, force_sell = {}, {c: "리스크청산" for c in holdings}
-    else:
+    # 리밸런스 게이팅 — 백테스트(rebalance_days 거래일)와 동일 주기.
+    # 매일 풀리밸런스(휩쏘 재매수)는 검증 안 된 동작이라 금지.
+    holdings_qty = {c: h.qty for c, h in holdings.items()}
+    rebal_every = int(cfg.get("strategy", {}).get("rebalance_days", 20))
+    reb = state.load_json("rebalance.json", {})
+    do_rebal, reb = should_rebalance(reb, state.today_str(), rebal_every)
+
+    if rk["force_liquidate"] or (plan["exposure"] <= 0 and holdings):
+        target_shares, force_sell = {}, {c: "리스크/노출0 청산" for c in holdings}
+        do_rebal = True   # 청산은 게이팅 무시(백테스트 동일)
+    elif do_rebal:
         target_shares = baseline_target_shares(plan["ranked"], prices, plan["exposure"],
                                                 equity, cfg, plan.get("weights"))
         target_shares = apply_sector_cap(target_shares, prices, equity,
                                          cfg.get("sectors", {}),
                                          float(cfg.get("risk", {}).get("max_sector_exposure", 1.0)))
+    else:
+        # 비리밸런스일: 보유 유지 + AI/레짐 노출 하향만 방어 반영(매도 전용)
+        target_shares = derisk_shares(holdings_qty, prices, equity, plan["exposure"], band)
+        logger.info("[게이팅] 리밸런스 대기(%d/%d일) — 신규매수 없음", reb.get("runs_since", 0), rebal_every)
     baseline_shares = baseline_target_shares(plan.get("baseline_ranked", plan["ranked"]),
                                              prices, plan.get("baseline_exposure", plan["exposure"]),
                                              equity, cfg)
-    holdings_qty = {c: h.qty for c, h in holdings.items()}
     orders = plan_orders(holdings_qty, target_shares, prices, equity, band, force_sell)
     if rk["block_buys"]:
         orders = [o for o in orders if o[0] == "SELL"]
@@ -174,8 +186,13 @@ def run_once(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> d
 
     trades = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
                               name_map, plan["reason"], force_sell, buy_cost)
+    if do_rebal and not guards.halt_active():   # HALT로 못 했으면 리셋 안 함(다음 기회)
+        reb["last_date"] = state.today_str()
+        reb["runs_since"] = 0
+    state.save_json("rebalance.json", reb)
     snap = _snapshot(label, plan["regime_level"], plan["exposure"], broker, name_map, rk,
                      plan["reason"], trades)
+    snap["rebalanced"] = bool(do_rebal)
     snap["baseline_targets"] = baseline_shares
     snap["final_targets"] = target_shares
     state.save_json("positions.json", snap)   # baseline/final 포함해 완전 저장
@@ -209,7 +226,15 @@ def run_guard(cfg: dict, *, live: bool = False, enable_orders: bool = False) -> 
         force_sell = {c: "리스크청산" for c in holdings}
 
     holdings_qty = {c: h.qty for c, h in holdings.items()}
-    orders = plan_orders(holdings_qty, holdings_qty, prices, equity, band, force_sell)  # 매도만
+    # AI 노출 하향을 장중에도 방어 반영(매도 전용) — 신선한 decision만, 상향은 무시
+    target_qty = dict(holdings_qty)
+    dec = schema.load_decision(float(cfg.get("ops", {}).get("decision_max_age_hours", 12)))
+    if dec is not None and not rk["force_liquidate"]:
+        target_qty = derisk_shares(holdings_qty, prices, equity,
+                                   float(dec["target_exposure"]), band)
+        if target_qty != holdings_qty:
+            logger.info("[가드] AI 노출 %.0f%% 디리스크 매도 적용", dec["target_exposure"] * 100)
+    orders = plan_orders(holdings_qty, target_qty, prices, equity, band, force_sell)  # 매도만
     prev = state.load_json("positions.json", {})
     trades = _guarded_execute(broker, cfg, orders, quotes, equity, label, journal,
                               name_map, "가드매도", force_sell, buy_cost)
