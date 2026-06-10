@@ -31,6 +31,15 @@ def test_derisk_proportional_sell_down():
     assert out == {"A": 5, "B": 5}          # 노출 1.0 → 0.5 비례 축소
 
 
+def test_derisk_small_holdings_rounds_not_floors():
+    # 80%→40% 디리스크: 2주×0.5=1주(반올림). int() 내림이면 0주=전량청산이 돼버림
+    holdings = {"A": 2, "B": 2, "C": 1}
+    prices = {"A": 105_700, "B": 110_800, "C": 302_500}
+    out = derisk_shares(holdings, prices, equity=916_000, target_exposure=0.4)
+    assert out["A"] == 1 and out["B"] == 1      # 2주 → 1주 (전량 아님)
+    assert sum(out.values()) > 0                 # 청산이 아니다
+
+
 def test_derisk_never_buys_or_churns():
     holdings = {"A": 10}
     prices = {"A": 100}

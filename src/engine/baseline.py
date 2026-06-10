@@ -49,7 +49,8 @@ def derisk_shares(holdings_qty: dict, prices: dict, equity: float,
     if cur_exp <= 0 or target_exposure >= cur_exp - band:
         return dict(holdings_qty)
     factor = max(0.0, float(target_exposure) / cur_exp)
-    return {c: int(q * factor) for c, q in holdings_qty.items()}
+    # 반올림(내림 아님): 1~2주 소액 보유에서 int() 내림은 비례축소를 전량청산으로 만듦
+    return {c: int(q * factor + 0.5) for c, q in holdings_qty.items()}
 
 
 def plan_orders(holdings: dict, target_shares: dict, prices: dict,
