@@ -1226,7 +1226,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - §4-1 dedicated active universe (no spec hardcode; screening tool + config pin) → Task 9 + Task 2 seed list.
 - §4-3 NXT out of Phase 1 → respected (paper uses current price; no NXT routing).
 - §5-1 pre-backtest of active rules → see "Open item" below (handled in Plan 1A follow-up Task or Plan 1B validation).
-- §6-1 per-sleeve journal + compare/dashboard → Tasks 5, 7 (dashboard tab is read-only consumption of the same `journal/paper/*` files; minimal, deferred to Plan 1B §6 work).
+- §6-1 per-sleeve journal + compare → Tasks 5, 7. (Dashboard visualization is **out of scope** per user direction — deferred to later, separate work.)
 - §7 invariants: #2 (live unchanged → `run_once` untouched, full regression in Task 10), #3 (hard rules on all sleeves → Task 5), #4 (`paper-run` structurally can't order → `PaperBroker` + `enable_orders=False` in Task 5/6).
 
 **Open item (carried):** §5-1 "pre-backtest of the active ruleset via `scripts/bt_experiments.py`" is a validation activity, not new product code. It is captured as **Task B0 in Plan 1B** (run active-param backtest + record expectations) so it sits with the other measurement/observability work. Flagged here so it is not lost.

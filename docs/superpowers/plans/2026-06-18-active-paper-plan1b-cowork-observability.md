@@ -4,11 +4,13 @@
 
 **Goal:** Turn Cowork from a once-a-morning advisor into an always-on **defensive co-pilot** — hourly intraday checkpoints that can only *reduce* real-money risk, with every AI judgment logged and an AI-generated **daily report** — while the deterministic 30-min cron `guard` stays the execution floor.
 
-**Architecture:** Reuses the existing safety asymmetry — `run_guard` already executes *sells-only* via `derisk_shares` (so intraday AI can only reduce exposure on real money; invariant #6 is structural). 1B adds: `decision.json` schema fields (`intent`/`checkpoint`), per-checkpoint AI judgment logging to `decisions.jsonl` (what the AI saw + decided), an intraday-flavored `collect`, a deterministic `daily-report` (file + Discord) that a Cowork end-of-day task expands into narrative, dashboard read-APIs, and the two Cowork prompts. Plus the spec §5-1 pre-backtest of the active ruleset.
+**Architecture:** Reuses the existing safety asymmetry — `run_guard` already executes *sells-only* via `derisk_shares` (so intraday AI can only reduce exposure on real money; invariant #6 is structural). 1B adds: `decision.json` schema fields (`intent`/`checkpoint`), per-checkpoint AI judgment logging to `decisions.jsonl` (what the AI saw + decided), an intraday-flavored `collect`, a deterministic `daily-report` (file + Discord) that a Cowork end-of-day task expands into narrative, and the two Cowork prompts. Plus the spec §5-1 pre-backtest of the active ruleset.
 
-**Tech Stack:** Python 3, pandas, Flask (existing dashboard), pytest. No new deps. Builds on Plan 1A (`src/engine/compare.py`) and existing `src/agent/schema.py`, `src/engine/collect.py`, `src/utils/logger.Journal`, `src/backtest/engine.py`.
+**Tech Stack:** Python 3, pandas, pytest. No new deps. Builds on existing `src/agent/schema.py`, `src/engine/collect.py`, `src/utils/logger.Journal`, `src/backtest/engine.py`.
 
-**Prerequisite:** Plan 1A merged (provides `src/engine/compare.py` used by the dashboard compare API in Task B6).
+**Prerequisite:** Plan 1A merged (provides the paper sleeves + journals that `daily-report` summarizes).
+
+**Out of scope (deferred by user):** Dashboard visualization of compare/daily-report. The report is delivered as a markdown file + Discord; surfacing it in `dashboard/app.py` is a later, separate piece of work.
 
 ---
 
@@ -21,12 +23,11 @@
 | `src/engine/ailog.py` | `log_decision_checkpoint()` — append AI judgment + market_state to `decisions.jsonl` | Create |
 | `src/engine/collect.py` | `intraday` branch + pure `build_intraday_snapshot()` | Modify |
 | `src/engine/daily_report.py` | `build_daily_report()` / `write_daily_report()` — deterministic EOD report | Create |
-| `dashboard/app.py` | `/api/compare`, `/api/report` read-only endpoints + `_latest_report()` | Modify |
 | `main.py` | `--intent`/`--checkpoint`/`--intraday` args; `daily-report` command; wire ailog into `decide` | Modify |
 | `scripts/cowork_intraday.md` | Hourly defensive checkpoint prompt | Create |
 | `scripts/cowork_report.md` | End-of-day narrative report prompt | Create |
 | `docs/RUN_GUIDE.md` | Cowork scheduling (intraday + report) + new commands | Modify |
-| `tests/test_bt_active.py`, `tests/test_decision_intent.py`, `tests/test_ailog.py`, `tests/test_intraday_snapshot.py`, `tests/test_daily_report.py`, `tests/test_dashboard_api.py`, `tests/test_guard_reduce_only.py` | Tests | Create |
+| `tests/test_bt_active.py`, `tests/test_decision_intent.py`, `tests/test_ailog.py`, `tests/test_intraday_snapshot.py`, `tests/test_daily_report.py`, `tests/test_cli_1b.py`, `tests/test_guard_reduce_only.py` | Tests | Create |
 
 ---
 
@@ -527,8 +528,11 @@ from src.utils import state
 
 
 def _last_equity(daily_path: Path, today: str) -> dict | None:
-    rows = [r for r in _read_daily(daily_path) if str(r.get("ts", "")).startswith(today)]
-    return rows[-1] if rows else (_read_daily(daily_path)[-1] if _read_daily(daily_path) else None)
+    rows = _read_daily(daily_path)
+    todays = [r for r in rows if str(r.get("ts", "")).startswith(today)]
+    if todays:
+        return todays[-1]
+    return rows[-1] if rows else None
 
 
 def _today_rows_csv(path: Path, today: str) -> list[dict]:
@@ -550,7 +554,7 @@ def build_daily_report(cfg: dict, today: str | None = None,
 
     live = _last_equity(j / "daily.jsonl", today)
     if live:
-        lines.append(f"## 실돈(LIVE)")
+        lines.append("## 실돈(LIVE)")
         lines.append(f"- 평가액 {live.get('equity', 0):,.0f}원 · 레짐 L{live.get('regime_level', '-')} "
                      f"· 목표노출 {float(live.get('exposure', 0))*100:.0f}% "
                      f"· 낙폭 {float(live.get('drawdown', 0))*100:.1f}%")
@@ -612,96 +616,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ---
 
-## Task B6: Dashboard read-APIs (compare + latest report)
-
-**Files:**
-- Modify: `dashboard/app.py` (add `_latest_report` + `/api/compare` + `/api/report`)
-- Test: `tests/test_dashboard_api.py`
-
-- [ ] **Step 1: Write the failing test**
-
-```python
-# tests/test_dashboard_api.py
-from pathlib import Path
-import dashboard.app as dash
-
-
-def test_latest_report_returns_newest(tmp_path):
-    rep = tmp_path / "journal" / "reports"
-    rep.mkdir(parents=True)
-    (rep / "2026-06-17.md").write_text("old", encoding="utf-8")
-    (rep / "2026-06-18.md").write_text("# 일일 리포트 — 2026-06-18", encoding="utf-8")
-    date, text = dash._latest_report(tmp_path)
-    assert date == "2026-06-18" and "2026-06-18" in text
-
-
-def test_latest_report_empty(tmp_path):
-    date, text = dash._latest_report(tmp_path)
-    assert date is None
-
-
-def test_report_endpoint_returns_json():
-    client = dash.app.test_client()
-    r = client.get("/api/report")
-    assert r.status_code == 200
-    assert "text" in r.get_json()
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `python -m pytest tests/test_dashboard_api.py -v`
-Expected: FAIL with `AttributeError: module 'dashboard.app' has no attribute '_latest_report'`
-
-- [ ] **Step 3: Modify `dashboard/app.py`**
-
-Add the helper after `_recent_trades` (around line 36):
-
-```python
-def _latest_report(base: Path = ROOT):
-    rep_dir = base / "journal" / "reports"
-    reports = sorted(rep_dir.glob("*.md")) if rep_dir.exists() else []
-    if not reports:
-        return None, "아직 일일 리포트가 없습니다."
-    latest = reports[-1]
-    return latest.stem, latest.read_text(encoding="utf-8")
-```
-
-Add two routes after the `/api/state` route (around line 53):
-
-```python
-@app.route("/api/report")
-def api_report():
-    date, text = _latest_report()
-    return jsonify({"date": date, "text": text})
-
-
-@app.route("/api/compare")
-def api_compare():
-    try:
-        from src.kis.client import load_config
-        from src.engine.compare import build_compare
-        return jsonify({"text": build_compare(load_config("config"))})
-    except Exception as e:  # 키 없음/데이터 없음 등은 화면용 메시지로
-        return jsonify({"text": f"compare 생성 보류: {e}"})
-```
-
-- [ ] **Step 4: Run test to verify it passes**
-
-Run: `python -m pytest tests/test_dashboard_api.py -v`
-Expected: PASS (3 passed)
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add dashboard/app.py tests/test_dashboard_api.py
-git commit -m "feat(dashboard): /api/report + /api/compare read endpoints
-
-Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
-```
-
----
-
-## Task B7: CLI wiring (`decide` intent/checkpoint + logging, `collect --intraday`, `daily-report`)
+## Task B6: CLI wiring (`decide` intent/checkpoint + logging, `collect --intraday`, `daily-report`)
 
 **Files:**
 - Modify: `main.py`
@@ -746,7 +661,7 @@ def test_daily_report_cmd_writes_and_prints(tmp_path, monkeypatch, capsys):
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `python -m pytest tests/test_cli_1b.py -v`
-Expected: FAIL with `AttributeError: 'Args' object has no attribute ...` or `module 'main' has no attribute 'cmd_daily_report'`
+Expected: FAIL with `AttributeError: module 'main' has no attribute 'cmd_daily_report'` (or a missing-attr error in `cmd_decide`)
 
 - [ ] **Step 3: Modify `main.py`**
 
@@ -786,7 +701,7 @@ def cmd_collect(cfg, intraday=False):
                 " (intraday)" if intraday else "")
 ```
 
-**(c)** Add `cmd_daily_report` after `cmd_compare`:
+**(c)** Add `cmd_daily_report` after `cmd_compare` (added in Plan 1A):
 
 ```python
 def cmd_daily_report(cfg):
@@ -839,7 +754,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ---
 
-## Task B8: Reduce-only safety test (invariant #6) + Cowork prompts + docs
+## Task B7: Reduce-only safety test (invariant #6) + Cowork prompts + docs
 
 **Files:**
 - Test: `tests/test_guard_reduce_only.py` (Create)
@@ -875,10 +790,10 @@ def test_intraday_ai_reduce_is_applied():
     assert any(o[0] == "SELL" for o in orders)
 ```
 
-- [ ] **Step 2: Run test to verify it fails or passes**
+- [ ] **Step 2: Run test to verify it passes (already structural)**
 
 Run: `python -m pytest tests/test_guard_reduce_only.py -v`
-Expected: PASS immediately (the invariant is already structural via `derisk_shares`). This test **locks in** invariant #6 so future changes can't silently break it. If it FAILS, stop — the reduce-only guarantee regressed.
+Expected: PASS immediately — the invariant is already enforced by `derisk_shares` (sell-only). This test **locks it in** so future changes can't silently break it. If it FAILS, stop — the reduce-only guarantee regressed.
 
 - [ ] **Step 3: Create `scripts/cowork_intraday.md`**
 
@@ -957,7 +872,7 @@ In §3 (명령어 레퍼런스 table), add rows:
 | `daily-report` | 결정론적 일일 리포트 생성(파일+Discord) | ❌ |
 ```
 
-Optionally add a cron line for the deterministic report (Cowork-independent floor):
+Add a cron line for the deterministic report (Cowork-independent floor):
 
 ```cron
 40 15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py daily-report >> logs/cron.log 2>&1
@@ -974,7 +889,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ---
 
-## Task B9: Full regression
+## Task B8: Full regression
 
 - [ ] **Step 1: Run the entire suite**
 
@@ -1002,22 +917,21 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>" || echo "nothing to com
 ## Self-Review (completed during authoring)
 
 **1. Spec coverage (§ → task):**
-- §3-5 hourly intraday checkpoints update `decision.json` → `decide --intent --checkpoint` (B2, B7) + `cowork_intraday.md` (B8).
+- §3-5 hourly intraday checkpoints update `decision.json` → `decide --intent --checkpoint` (B2, B6) + `cowork_intraday.md` (B7).
 - §3-5 intraday `collect` → B4 (`collect --intraday`, `build_intraday_snapshot`).
-- §3-5 execution = deterministic 30-min cron guard floor → unchanged existing `run_guard`; reduce-only locked by B8 test.
-- §3-5 asymmetric mandate (live=reduce-only / paper=full dynamic) → live reduce-only is structural (`derisk_shares`) + B8 test (invariant #6); paper full-dynamic delivered in Plan 1A (`active_exposure` clamps to ceiling but follows AI within it).
+- §3-5 execution = deterministic 30-min cron guard floor → unchanged existing `run_guard`; reduce-only locked by B7 test.
+- §3-5 asymmetric mandate (live=reduce-only / paper=full dynamic) → live reduce-only is structural (`derisk_shares`) + B7 test (invariant #6); paper full-dynamic delivered in Plan 1A (`active_exposure` follows AI within the regime hard ceiling).
 - §3-5 schema `intent`/`checkpoint`/`ts` → B2 (`ts` already existed in schema).
-- §3-5 per-checkpoint judgment logging → B3 (`ailog.log_decision_checkpoint`) wired in B7 `cmd_decide`.
-- §3-5 reliability (Cowork sleep → cron floor) → documented in `cowork_intraday.md` (B8) and the optional deterministic `daily-report` cron (B8).
-- §6-2 AI judgment log (decisions.jsonl + ai_notes) → B3 + `cowork_report.md`/`cowork_intraday.md` (ai_notes appends).
-- §6-3 daily report: deterministic floor + Cowork narrative → B5 (`daily_report`), B7 (`daily-report` cmd), B8 (`cowork_report.md`); dashboard exposure → B6 (`/api/report`).
-- §6-1 dashboard compare tab → B6 (`/api/compare`). (HTML/JS tab rendering of these APIs is a thin follow-up; the data is now served — kept minimal per YAGNI and to avoid editing the unread `index.html` blind.)
+- §3-5 per-checkpoint judgment logging → B3 (`ailog.log_decision_checkpoint`) wired into `cmd_decide` in B6.
+- §3-5 reliability (Cowork sleep → cron floor) → documented in `cowork_intraday.md` (B7) and the deterministic `daily-report` cron line (B7).
+- §6-2 AI judgment log (decisions.jsonl + ai_notes) → B3 + ai_notes appends in `cowork_intraday.md`/`cowork_report.md` (B7).
+- §6-3 daily report: deterministic floor + Cowork narrative → B5 (`daily_report`), B6 (`daily-report` cmd), B7 (`cowork_report.md`).
 - §5-1 pre-backtest of active ruleset → B1 (`scripts/bt_active.py`).
-- §5-4 defensive-layer measurement → supported by the data B3/B5 now capture (checkpoint timing + MDD/drawdown in daily.jsonl); the measurement itself is an analysis activity over these logs, not new product code.
-- §7 invariant #6 (live intraday reduce-only) → B8 test.
+- §5-4 defensive-layer measurement → supported by the data B3/B5 now capture (checkpoint timing + drawdown/MDD in daily.jsonl); the measurement itself is an analysis activity over these logs, not new product code.
+- §7 invariant #6 (live intraday reduce-only) → B7 test.
 
-**Known minor follow-up (not a gap):** rendering the new `/api/report` and `/api/compare` data as visible tabs in `dashboard/templates/index.html`. Deferred deliberately — requires reading the template; the APIs make the data available now. Flagged so it is not forgotten.
+**Dashboard exposure (§6-1/§6-3 mention):** explicitly **out of scope** for this plan per user direction — the report ships as file + Discord. No dashboard code is added or stubbed.
 
 **2. Placeholder scan:** none — every code/test step has complete content.
 
-**3. Type consistency:** `schema.write_decision(..., intent, checkpoint)` / `validate` keys, `log_decision_checkpoint(decision, journal_dir)`, `build_intraday_snapshot(regime_level, kospi, us, positions, etf_proxy, ts)`, `build_daily_report(cfg, today, journal_dir)` / `write_daily_report(...) -> (text, path)`, `_latest_report(base)`, and the `main.py` arg names (`--intent`/`--checkpoint`/`--intraday`) are consistent across tasks and tests.
+**3. Type consistency:** `schema.write_decision(..., intent, checkpoint)` / `validate` keys, `log_decision_checkpoint(decision, journal_dir)`, `build_intraday_snapshot(regime_level, kospi, us, positions, etf_proxy, ts)`, `build_daily_report(cfg, today, journal_dir)` / `write_daily_report(...) -> (text, path)`, and the `main.py` arg names (`--intent`/`--checkpoint`/`--intraday`) are consistent across tasks and tests.
