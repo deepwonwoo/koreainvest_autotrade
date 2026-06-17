@@ -108,6 +108,11 @@ def cmd_paper_run(cfg, sleeve_name=None, run_all=False):
             logger.info("[paper-run] %s 평가액 %s원", s["name"], f"{snap['equity']:,.0f}")
 
 
+def cmd_compare(cfg):
+    from src.engine import compare as compare_mod
+    print("\n" + compare_mod.build_compare(cfg) + "\n")
+
+
 def cmd_backtest(cfg, start):
     import runpy
     sys.argv = ["run_backtest.py"] + ([start] if start else [])
@@ -191,6 +196,8 @@ def main():
         cmd_decide(args)
     elif args.mode == "paper-run":
         cmd_paper_run(cfg, sleeve_name=args.sleeve, run_all=args.all)
+    elif args.mode == "compare":
+        cmd_compare(cfg)
 
 
 if __name__ == "__main__":
