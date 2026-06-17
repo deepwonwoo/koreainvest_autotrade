@@ -113,6 +113,15 @@ def cmd_compare(cfg):
     print("\n" + compare_mod.build_compare(cfg) + "\n")
 
 
+def cmd_daily_report(cfg):
+    from src.engine.daily_report import write_daily_report
+    from src.notify.discord import Notifier
+    text, path = write_daily_report(cfg)
+    print("\n" + text + "\n")
+    logger.info("일일 리포트 저장: %s", path)
+    Notifier(cfg.get("secrets", {}).get("DISCORD_WEBHOOK_URL", "")).send(text[:1800])
+
+
 def cmd_backtest(cfg, start):
     import runpy
     sys.argv = ["run_backtest.py"] + ([start] if start else [])
@@ -129,35 +138,41 @@ def cmd_brief(cfg):
     print("\n" + build_brief() + "\n")
 
 
-def cmd_collect(cfg):
+def cmd_collect(cfg, intraday=False):
     from src.engine.collect import collect_market
-    snap = collect_market(cfg)
-    logger.info("market_snapshot.json 저장: 레짐 %s", snap.get("regime_level"))
+    snap = collect_market(cfg, intraday=intraday)
+    logger.info("market_snapshot.json 저장: 레짐 %s%s", snap.get("regime_level"),
+                " (intraday)" if intraday else "")
 
 
 def cmd_decide(args):
     import json
     from src.agent import schema
+    from src.engine.ailog import log_decision_checkpoint
     if args.exposure is None:
         print("사용법: python main.py decide --exposure 0.0~1.0 [--level 0~3] [--reason '...'] "
-              "[--vetoes 005930,000270] [--tilts '{\"005930\":1.3}'] [--news '...']")
+              "[--vetoes 005930,000270] [--tilts '{\"005930\":1.3}'] [--news '...'] "
+              "[--intent defensive|full] [--checkpoint intraday-11h]")
         sys.exit(2)
     tilts = json.loads(args.tilts) if args.tilts else {}
     vetoes = args.vetoes.split(",") if args.vetoes else []
     d = schema.write_decision(target_exposure=args.exposure,
                               regime_level=args.level if args.level is not None else 1,
                               tilts=tilts, vetoes=vetoes,
-                              reason=args.reason or "", news_summary=args.news or "")
+                              reason=args.reason or "", news_summary=args.news or "",
+                              intent=getattr(args, "intent", None) or "full",
+                              checkpoint=getattr(args, "checkpoint", None) or "")
+    log_decision_checkpoint(d)   # 매 체크포인트 판단 로그(§6-2)
     print(f"✅ decision.json: 노출 {d['target_exposure']*100:.0f}% 레짐 {d['regime_level']} "
-          f"틸트{len(d['tilts'])} veto{len(d['vetoes'])} "
-          f"(엔진은 레짐 천장까지만 반영, AI 직접주문 없음)")
+          f"틸트{len(d['tilts'])} veto{len(d['vetoes'])} intent={d['intent']} "
+          f"ck={d['checkpoint'] or '-'} (엔진은 레짐 천장·하향만 반영, AI 직접주문 없음)")
 
 
 def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
     ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "guard",
                                      "backtest", "collect", "decide", "review", "brief",
-                                     "paper-run", "compare"])
+                                     "paper-run", "compare", "daily-report"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
@@ -169,6 +184,9 @@ def main():
     ap.add_argument("--news", type=str, help="decide: 뉴스/시황 요약")
     ap.add_argument("--sleeve", type=str, help="paper-run: 실행할 슬리브 이름")
     ap.add_argument("--all", action="store_true", help="paper-run: 모든 슬리브 실행")
+    ap.add_argument("--intent", type=str, help="decide: defensive|full (실돈은 방어전용 권장)")
+    ap.add_argument("--checkpoint", type=str, help="decide: 체크포인트 id 예 intraday-11h")
+    ap.add_argument("--intraday", action="store_true", help="collect: 장중 경량 방어 스냅샷")
     args = ap.parse_args()
 
     setup_logger()
@@ -187,7 +205,7 @@ def main():
     elif args.mode == "backtest":
         cmd_backtest(cfg, args.start)
     elif args.mode == "collect":
-        cmd_collect(cfg)
+        cmd_collect(cfg, intraday=args.intraday)
     elif args.mode == "review":
         cmd_review(cfg)
     elif args.mode == "brief":
@@ -198,6 +216,8 @@ def main():
         cmd_paper_run(cfg, sleeve_name=args.sleeve, run_all=args.all)
     elif args.mode == "compare":
         cmd_compare(cfg)
+    elif args.mode == "daily-report":
+        cmd_daily_report(cfg)
 
 
 if __name__ == "__main__":
