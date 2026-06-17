@@ -26,9 +26,12 @@
    ```cron
    5 9    * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py live  --i-understand-real-orders >> logs/cron.log 2>&1
    */30 9-15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
+   40 15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py daily-report >> logs/cron.log 2>&1
    ```
    확인: `crontab -l`, `service cron status`(active), `date`(KST).
 2. **Cowork 스케줄 작업**: Claude Desktop → Cowork → Scheduled Tasks → 평일 08:30~08:45, 작업폴더=이 프로젝트, 프롬프트=[scripts/cowork_morning.md](../scripts/cowork_morning.md) `---` 사이 내용(**v5** 확인).
+   - **장중 방어**: 평일 09:30~15:00 매시간, 프롬프트=[scripts/cowork_intraday.md](../scripts/cowork_intraday.md) (실돈 방어 전용 — 노출↓/veto만).
+   - **마감 리포트**: 평일 15:40, 프롬프트=[scripts/cowork_report.md](../scripts/cowork_report.md) (서술형 일일 리포트).
 3. **장중 PC·WSL 켜두기**(09:00~15:30). 재부팅 후엔 `sudo service cron start` 확인.
 4. 끝. 나머지는 자동.
 
@@ -53,6 +56,9 @@ tail -20 logs/cron.log                                  # 오늘 실행·에러 
 | `dryrun` / `guard`(무플래그) | 종이거래 연습 — **state/paper·journal/paper에 격리**(실데이터 오염 0) | ❌ |
 | `paper-run --all` | 모의 액티브 슬리브 실행(실험) — **state/paper·journal/paper에 격리** | ❌ |
 | `compare` | 실돈 vs 액티브 슬리브 vs KODEX200 성과 비교표 | ❌ |
+| `collect --intraday` | 장중 경량 방어 스냅샷 갱신 | ❌ |
+| `decide --intent defensive --checkpoint intraday-11h` | 장중 방어 결정 기록(+판단 로그) | ❌ |
+| `daily-report` | 결정론적 일일 리포트 생성(파일+Discord) | ❌ |
 | `backtest [YYYYMMDD]` | 과거 검증 리포트 | ❌ |
 | `live --i-understand-real-orders` | 아침 풀패스(게이팅 적용) | ✅ |
 | `guard --i-understand-real-orders` | 장중 손절+AI방어매도 | ✅ |
