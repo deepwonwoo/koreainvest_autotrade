@@ -85,6 +85,29 @@ def cmd_guard(cfg, armed: bool):
         logger.info("가드 완료. 평가액 %s원 주문 %d건", f"{snap['equity']:,.0f}", len(snap["trades"]))
 
 
+def cmd_paper_run(cfg, sleeve_name=None, run_all=False):
+    """모의 슬리브 실행 — 실주문 절대 없음(PaperBroker). --all 또는 --sleeve NAME."""
+    from src.engine import sleeve as sleeve_mod
+    from src.engine.trader import safe_run
+    from src.notify.discord import Notifier
+    sleeves = sleeve_mod.load_sleeves(cfg)
+    if not sleeves:
+        print("paper_sleeves 설정이 없습니다 (config.yaml).")
+        return
+    if not run_all:
+        if sleeve_name is None:
+            sleeve_name = sleeves[0]["name"]
+        sleeves = [s for s in sleeves if s["name"] == sleeve_name]
+        if not sleeves:
+            print(f"슬리브 '{sleeve_name}' 없음. 사용가능: {[s['name'] for s in sleeve_mod.load_sleeves(cfg)]}")
+            sys.exit(2)
+    notifier = Notifier(cfg.get("secrets", {}).get("DISCORD_WEBHOOK_URL", ""))
+    for s in sleeves:
+        snap = safe_run(lambda s=s: sleeve_mod.run_sleeve(cfg, s), notifier, f"PAPER:{s['name']}")
+        if snap:
+            logger.info("[paper-run] %s 평가액 %s원", s["name"], f"{snap['equity']:,.0f}")
+
+
 def cmd_backtest(cfg, start):
     import runpy
     sys.argv = ["run_backtest.py"] + ([start] if start else [])
@@ -128,7 +151,8 @@ def cmd_decide(args):
 def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
     ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "guard",
-                                     "backtest", "collect", "decide", "review", "brief"])
+                                     "backtest", "collect", "decide", "review", "brief",
+                                     "paper-run", "compare"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
@@ -138,6 +162,8 @@ def main():
     ap.add_argument("--tilts", type=str, help='decide: 종목 틸트 JSON 예 {"005930":1.3}')
     ap.add_argument("--vetoes", type=str, help="decide: 제외 종목 코드 쉼표구분")
     ap.add_argument("--news", type=str, help="decide: 뉴스/시황 요약")
+    ap.add_argument("--sleeve", type=str, help="paper-run: 실행할 슬리브 이름")
+    ap.add_argument("--all", action="store_true", help="paper-run: 모든 슬리브 실행")
     args = ap.parse_args()
 
     setup_logger()
@@ -163,6 +189,8 @@ def main():
         cmd_brief(cfg)
     elif args.mode == "decide":
         cmd_decide(args)
+    elif args.mode == "paper-run":
+        cmd_paper_run(cfg, sleeve_name=args.sleeve, run_all=args.all)
 
 
 if __name__ == "__main__":
