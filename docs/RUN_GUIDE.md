@@ -51,6 +51,8 @@ tail -20 logs/cron.log                                  # 오늘 실행·에러 
 | `review` | 누적 실현손익·승률·AI효과 | ❌ |
 | `collect` / `decide` | AI용 스냅샷 생성 / AI 의견 기록 | ❌ |
 | `dryrun` / `guard`(무플래그) | 종이거래 연습 — **state/paper·journal/paper에 격리**(실데이터 오염 0) | ❌ |
+| `paper-run --all` | 모의 액티브 슬리브 실행(실험) — **state/paper·journal/paper에 격리** | ❌ |
+| `compare` | 실돈 vs 액티브 슬리브 vs KODEX200 성과 비교표 | ❌ |
 | `backtest [YYYYMMDD]` | 과거 검증 리포트 | ❌ |
 | `live --i-understand-real-orders` | 아침 풀패스(게이팅 적용) | ✅ |
 | `guard --i-understand-real-orders` | 장중 손절+AI방어매도 | ✅ |
@@ -73,6 +75,8 @@ tail -20 logs/cron.log                                  # 오늘 실행·에러 
 | `journal/paper/`, `state/paper/` | 종이거래 전용(실데이터와 격리) |
 
 분석 진입점: `review`(성과·AI효과), `brief`(최근 복기). AI효과 측정 = daily.jsonl의 `baseline_targets` vs `final_targets`.
+
+- **병행 실험(paper)**: `paper-run`이 액티브 전략을 모의로 돌려 `journal/paper/<슬리브>/`에 기록. 실돈과 완전 격리, 실주문 0. `compare`로 매일 실돈·슬리브·KODEX200을 비교.
 
 ## 6. 현실적 기대치 (중요)
 
