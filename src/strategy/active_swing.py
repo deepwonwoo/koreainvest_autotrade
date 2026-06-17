@@ -18,7 +18,10 @@ from src.portfolio.sizing import baseline_target_shares
 
 
 def active_cfg(cfg: dict) -> dict:
-    """active_swing 파라미터를 strategy/risk 에 주입한 cfg 깊은복사."""
+    """active_swing 파라미터를 strategy/risk 에 주입한 cfg 깊은복사.
+
+    레짐은 건드리지 않는다 — 시장 레짐(200일 Faber 필터)은 시스템 공통 지표라
+    전략별로 포크하지 않는다(액티브도 동일 레짐 천장을 따른다)."""
     a = cfg.get("active_swing", {})
     eff = copy.deepcopy(cfg)
     eff.setdefault("strategy", {})
@@ -51,3 +54,28 @@ def compute_active_ranked(panel: dict, index_close: pd.Series,
     vetoes = set((decision or {}).get("vetoes", []) or [])
     ranked = [c for c in ranked if c not in vetoes]
     return ranked, level
+
+
+# src/strategy/active_swing.py  (append at end)
+class ActiveSwingStrategy(Strategy):
+    name = "active_swing"
+
+    def universe(self, cfg: dict) -> list[str]:
+        return list(cfg.get("universes", {}).get("active", []))
+
+    def effective_cfg(self, cfg: dict) -> dict:
+        return active_cfg(cfg)
+
+    def propose_targets(self, ctx: StrategyContext) -> dict[str, int]:
+        cfg = ctx.cfg  # 이미 effective_cfg 적용본
+        ranked, level = compute_active_ranked(ctx.panel, ctx.index_close, ctx.decision, cfg)
+        exp = active_exposure(level, ctx.decision, cfg)
+        ctx.meta["regime_level"] = level
+        ctx.meta["exposure"] = exp
+        if exp <= 0 or not ranked:
+            return {}
+        weights = (ctx.decision or {}).get("tilts") or None
+        return baseline_target_shares(ranked, ctx.prices, exp, ctx.equity, cfg, weights)
+
+
+register(ActiveSwingStrategy())

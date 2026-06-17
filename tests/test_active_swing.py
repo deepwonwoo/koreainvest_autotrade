@@ -8,7 +8,9 @@ CFG = {
     "risk": {"trailing_stop": -0.10, "per_name_cap": 0.35},
     "active_swing": {"ma_fast": 5, "ma_slow": 20, "momentum_lookback": 20,
                      "trailing_stop": -0.05, "max_positions": 5, "min_position_value": 150000},
-    "regime": {"index_ma_long": 200, "index_ma_mid": 60, "confirm_days": 3,
+    # 레짐 MA를 짧게: 80일 픽스처는 200일 워밍업을 못 채워 레짐 0이 되므로
+    # 테스트에서만 짧은 윈도우로 양(+)의 레짐을 만든다(운영 cfg는 200/60 유지).
+    "regime": {"index_ma_long": 20, "index_ma_mid": 10, "confirm_days": 3,
                "exposure_ceiling_by_level": {0: 0.0, 1: 0.9, 2: 1.0, 3: 1.0}},
 }
 
@@ -52,3 +54,40 @@ def test_compute_active_ranked_filters_vetoes_and_ranks():
     assert "035420" not in ranked         # veto 제거
     assert set(ranked) <= {"005930", "000660"}
     assert isinstance(level, int)
+
+
+# tests/test_active_swing.py  (append)
+from src.strategy.base import StrategyContext, get_strategy
+import src.strategy.active_swing  # noqa: F401  (triggers register)
+
+
+def test_strategy_registered_and_universe():
+    s = get_strategy("active_swing")
+    cfg = {"universes": {"active": ["005930", "000660"]}}
+    assert s.universe(cfg) == ["005930", "000660"]
+
+
+def test_propose_targets_sizes_and_fills_meta():
+    s = get_strategy("active_swing")
+    codes = ["005930", "000660", "035420"]
+    panel, index_close = _rising_panel(codes)
+    eff = active_cfg(CFG)
+    ctx = StrategyContext(
+        panel=panel, index_close=index_close,
+        prices={"005930": 10000, "000660": 9000, "035420": 8000},
+        holdings_qty={}, equity=1_000_000.0, cfg=eff, decision=None, today="2026-02-01")
+    targets = s.propose_targets(ctx)
+    assert targets and all(q >= 1 for q in targets.values())   # 정수주 ≥1
+    assert ctx.meta["regime_level"] == compute_active_ranked(panel, index_close, None, eff)[1]
+    assert 0.0 <= ctx.meta["exposure"] <= 1.0
+
+
+def test_propose_targets_empty_when_exposure_zero():
+    s = get_strategy("active_swing")
+    codes = ["005930"]
+    panel, index_close = _rising_panel(codes)
+    eff = active_cfg(CFG)
+    ctx = StrategyContext(panel=panel, index_close=index_close, prices={"005930": 10000},
+                          holdings_qty={}, equity=1_000_000.0, cfg=eff,
+                          decision={"target_exposure": 0.0}, today="2026-02-01")
+    assert s.propose_targets(ctx) == {}
