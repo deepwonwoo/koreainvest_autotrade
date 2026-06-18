@@ -39,7 +39,40 @@ def _us_data():
     return out
 
 
-def collect_market(cfg: dict) -> dict:
+def build_intraday_snapshot(regime_level, kospi, us, positions, etf_proxy, ts=None) -> dict:
+    """장중 방어 체크포인트용 경량 스냅샷(무거운 종목 루프 생략). 순수 함수."""
+    holdings = (positions or {}).get("holdings") or {}
+    return {
+        "ts": ts or dt.datetime.now(KST).isoformat(),
+        "intraday": True,
+        "regime_level": regime_level,
+        "kospi": kospi,
+        "us": us or {},
+        "etf_proxy": etf_proxy,
+        "holdings_pnl": {c: {"name": h.get("name"), "pnl_rate": h.get("pnl_rate"),
+                             "value": h.get("value")} for c, h in holdings.items()},
+        "note": "장중 방어 체크포인트 경량 스냅샷 — 실돈은 노출↓/veto만(방어 전용). "
+                "Cowork는 decision.json 에 intent='defensive' 로 기록.",
+    }
+
+
+def aggregate_breadth(stocks: dict) -> dict:
+    """종목별 신호를 시장 폭(breadth)으로 집계 — AI가 상승장 강도를 한눈에 보게. 순수 함수."""
+    n = len(stocks)
+    if n == 0:
+        return {"n": 0, "above_ma20": 0, "above_ma60": 0, "mom_pos": 0,
+                "above_ma20_pct": 0.0, "above_ma60_pct": 0.0, "foreign_buy": 0}
+    a20 = sum(1 for v in stocks.values() if v.get("above_ma20"))
+    a60 = sum(1 for v in stocks.values() if v.get("above_ma60"))
+    mompos = sum(1 for v in stocks.values() if float(v.get("mom_pct") or 0) > 0)
+    fbuy = sum(1 for v in stocks.values()
+               if (v.get("flows") or {}).get("foreign_trend") == "buy")
+    return {"n": n, "above_ma20": a20, "above_ma60": a60, "mom_pos": mompos,
+            "above_ma20_pct": round(a20 / n, 2), "above_ma60_pct": round(a60 / n, 2),
+            "foreign_buy": fbuy}
+
+
+def collect_market(cfg: dict, intraday: bool = False) -> dict:
     client = KISClient(cfg["secrets"], enable_orders=False)
     end = dt.datetime.now(KST).strftime("%Y%m%d")
     start = (dt.datetime.now(KST) - dt.timedelta(days=500)).strftime("%Y%m%d")
@@ -75,6 +108,14 @@ def collect_market(cfg: dict) -> dict:
                 "노출은 레짐 하드 천장까지만 반영, AI는 직접 주문 금지.",
     }
 
+    if intraday:
+        positions = state.load_json("positions.json", {})
+        light = build_intraday_snapshot(level, kospi, snap["us"], positions, snap["etf_proxy"])
+        state.save_json("market_snapshot.json", light)
+        from src.utils.logger import Journal
+        Journal().archive("snapshots.jsonl", {"regime": level, "intraday": True})
+        return light
+
     # 종목별 신호(AI 참고용) — 캐시 일봉 기반, 추가 API 없음
     from src.data.indicators import momentum as mom_ind
     from src.data.flows import get_flows
@@ -108,6 +149,7 @@ def collect_market(cfg: dict) -> dict:
     for c in stocks:
         stocks[c]["affordable"] = aff.get(c, False)
     snap["stocks"] = stocks
+    snap["breadth"] = aggregate_breadth(stocks)   # 시장 폭 집계(AI 입력 강화)
 
     state.save_json("market_snapshot.json", snap)
     from src.utils.logger import Journal

@@ -28,6 +28,9 @@ def validate(d: dict) -> dict:
             continue
     vetoes = [str(c) for c in (d.get("vetoes") or [])]
     tgt = d.get("target_exposure", d.get("max_exposure", 1.0))  # 구 필드 호환
+    intent = str(d.get("intent", "full"))
+    if intent not in ("defensive", "full"):
+        intent = "full"
     return {
         "ts": d.get("ts") or dt.datetime.now(KST).isoformat(),
         "regime_level": max(0, min(3, int(d.get("regime_level", 1)))),
@@ -37,19 +40,23 @@ def validate(d: dict) -> dict:
         "reason": str(d.get("reason", ""))[:300],
         "news_summary": str(d.get("news_summary", ""))[:500],
         "source": str(d.get("source", "cowork")),
+        "intent": intent,
+        "checkpoint": str(d.get("checkpoint", "")),
     }
 
 
 def write_decision(*, target_exposure: float, regime_level: int = 1,
                    tilts: dict | None = None, vetoes: list | None = None,
-                   reason: str = "", news_summary: str = "", source: str = "cowork") -> dict:
+                   reason: str = "", news_summary: str = "", source: str = "cowork",
+                   intent: str = "full", checkpoint: str = "") -> dict:
     d = validate({"target_exposure": target_exposure, "regime_level": regime_level,
                   "tilts": tilts or {}, "vetoes": vetoes or [],
-                  "reason": reason, "news_summary": news_summary, "source": source})
+                  "reason": reason, "news_summary": news_summary, "source": source,
+                  "intent": intent, "checkpoint": checkpoint})
     state.save_json(DECISION_FILE, d)
-    logger.info("[decision] 저장: 노출 %.0f%% 레짐 %d tilt%d veto%d (%s)",
+    logger.info("[decision] 저장: 노출 %.0f%% 레짐 %d tilt%d veto%d (%s/%s/%s)",
                 d["target_exposure"] * 100, d["regime_level"], len(d["tilts"]),
-                len(d["vetoes"]), d["source"])
+                len(d["vetoes"]), d["source"], d["intent"], d["checkpoint"] or "-")
     return d
 
 

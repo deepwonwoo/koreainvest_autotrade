@@ -122,3 +122,48 @@ sectors:
 ops:
   decision_max_age_hours: 12   # decision.json 이보다 오래되면 룰 기반 폴백
   api_call_sleep: 0.25         # KIS 호출 사이 최소 간격(초)
+
+# --- 모의(paper) 그림자 자본 ---
+# dryrun/guard(무플래그) 모의 실행의 시작 현금. 500만 '그림자'로 다음 증액 단계를
+# 실돈 전에 미리 관찰(실주문 0). 자본 바꿀 땐 state/paper/paper_account.json 삭제로 리셋.
+paper:
+  initial_cash: 5000000
+
+# --- 액티브 스윙(paper 전용) 파라미터 ---
+# 느린 전략과 의도적으로 다르게: 빠른 MA·짧은 모멘텀·타이트 트레일링·매일 재배분.
+active_swing:
+  ma_fast: 5
+  ma_slow: 20
+  momentum_lookback: 20      # 단기 모멘텀(순위 빠르게 교체)
+  trailing_stop: -0.05       # 타이트 트레일링(액티브 슬리브 전용)
+  max_positions: 5
+  min_position_value: 150000 # 액티브는 더 잘게(저가 종목 포함 → 100만에서도 분산)
+
+# --- 유니버스 키 ---
+# active = 액티브 슬리브 전용 후보. scripts/screen_active_universe.py --capital 1000000 결과로 핀.
+# (100만 기준 매수가능(가격≤25%자본)·유동성 상위. 벤치마크 ETF 069500 제외.)
+# 자본 증액 시 스크리너를 더 큰 --capital 로 다시 돌려 갱신할 것.
+universes:
+  active:
+    - "035420"   # NAVER          가격 237,000 변동성 4.8%
+    - "000270"   # 기아           가격 163,800 변동성 3.7%
+    - "034220"   # LG디스플레이   가격 13,405 변동성 5.7%
+    - "009830"   # 한화솔루션     가격 39,650 변동성 5.6%
+    - "017670"   # SK텔레콤       가격 97,600 변동성 3.8%
+    - "068270"   # 셀트리온       가격 173,800 변동성 2.9%
+    - "006360"   # GS건설         가격 29,100 변동성 6.9%
+    - "035720"   # 카카오         가격 39,850 변동성 3.2%
+    - "010950"   # S-Oil          가격 107,900 변동성 3.6%
+    - "003490"   # 대한항공       가격 28,450 변동성 3.5%
+
+# --- 모의(paper) 슬리브 정의 ---
+# paper-run 이 순회 실행. 실주문 절대 없음(구조적으로 PaperBroker).
+paper_sleeves:
+  - name: active-daily-1m
+    strategy: active_swing
+    capital: 1000000
+    universe: active
+  - name: active-daily-5m
+    strategy: active_swing
+    capital: 5000000
+    universe: active
