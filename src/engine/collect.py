@@ -56,6 +56,22 @@ def build_intraday_snapshot(regime_level, kospi, us, positions, etf_proxy, ts=No
     }
 
 
+def aggregate_breadth(stocks: dict) -> dict:
+    """종목별 신호를 시장 폭(breadth)으로 집계 — AI가 상승장 강도를 한눈에 보게. 순수 함수."""
+    n = len(stocks)
+    if n == 0:
+        return {"n": 0, "above_ma20": 0, "above_ma60": 0, "mom_pos": 0,
+                "above_ma20_pct": 0.0, "above_ma60_pct": 0.0, "foreign_buy": 0}
+    a20 = sum(1 for v in stocks.values() if v.get("above_ma20"))
+    a60 = sum(1 for v in stocks.values() if v.get("above_ma60"))
+    mompos = sum(1 for v in stocks.values() if float(v.get("mom_pct") or 0) > 0)
+    fbuy = sum(1 for v in stocks.values()
+               if (v.get("flows") or {}).get("foreign_trend") == "buy")
+    return {"n": n, "above_ma20": a20, "above_ma60": a60, "mom_pos": mompos,
+            "above_ma20_pct": round(a20 / n, 2), "above_ma60_pct": round(a60 / n, 2),
+            "foreign_buy": fbuy}
+
+
 def collect_market(cfg: dict, intraday: bool = False) -> dict:
     client = KISClient(cfg["secrets"], enable_orders=False)
     end = dt.datetime.now(KST).strftime("%Y%m%d")
@@ -133,6 +149,7 @@ def collect_market(cfg: dict, intraday: bool = False) -> dict:
     for c in stocks:
         stocks[c]["affordable"] = aff.get(c, False)
     snap["stocks"] = stocks
+    snap["breadth"] = aggregate_breadth(stocks)   # 시장 폭 집계(AI 입력 강화)
 
     state.save_json("market_snapshot.json", snap)
     from src.utils.logger import Journal

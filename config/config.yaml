@@ -123,6 +123,12 @@ ops:
   decision_max_age_hours: 12   # decision.json 이보다 오래되면 룰 기반 폴백
   api_call_sleep: 0.25         # KIS 호출 사이 최소 간격(초)
 
+# --- 모의(paper) 그림자 자본 ---
+# dryrun/guard(무플래그) 모의 실행의 시작 현금. 500만 '그림자'로 다음 증액 단계를
+# 실돈 전에 미리 관찰(실주문 0). 자본 바꿀 땐 state/paper/paper_account.json 삭제로 리셋.
+paper:
+  initial_cash: 5000000
+
 # --- 액티브 스윙(paper 전용) 파라미터 ---
 # 느린 전략과 의도적으로 다르게: 빠른 MA·짧은 모멘텀·타이트 트레일링·매일 재배분.
 active_swing:

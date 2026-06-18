@@ -122,6 +122,11 @@ def cmd_daily_report(cfg):
     Notifier(cfg.get("secrets", {}).get("DISCORD_WEBHOOK_URL", "")).send(text[:1800])
 
 
+def cmd_ai_score(cfg):
+    from src.engine import ai_score
+    print("\n" + ai_score.build_ai_score() + "\n")
+
+
 def cmd_backtest(cfg, start):
     import runpy
     sys.argv = ["run_backtest.py"] + ([start] if start else [])
@@ -172,7 +177,7 @@ def main():
     ap = argparse.ArgumentParser(description="KIS 자동매매")
     ap.add_argument("mode", choices=["status", "plan", "dryrun", "live", "guard",
                                      "backtest", "collect", "decide", "review", "brief",
-                                     "paper-run", "compare", "daily-report"])
+                                     "paper-run", "compare", "daily-report", "ai-score"])
     ap.add_argument("start", nargs="?", help="backtest 시작일 YYYYMMDD")
     ap.add_argument("--i-understand-real-orders", action="store_true",
                     help="live 모드에서 실주문 활성화")
@@ -218,6 +223,8 @@ def main():
         cmd_compare(cfg)
     elif args.mode == "daily-report":
         cmd_daily_report(cfg)
+    elif args.mode == "ai-score":
+        cmd_ai_score(cfg)
 
 
 if __name__ == "__main__":
