@@ -9,10 +9,15 @@
 """
 from __future__ import annotations
 
+import sys
 import argparse
 import datetime as dt
+from pathlib import Path
 
 import pandas as pd
+
+# 어느 디렉터리에서 실행해도 src 패키지를 찾도록 저장소 루트를 경로에 추가
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 LOOKBACK_DAYS = 60
 
@@ -59,8 +64,9 @@ def main():
     ap.add_argument("--max", type=int, default=40)
     args = ap.parse_args()
     cfg = load_config("config")
-    codes = sorted({u["code"] for u in cfg.get("universe", [])}
-                   | set(cfg.get("universes", {}).get("active", [])))
+    proxy = cfg.get("strategy", {}).get("etf_code", "069500")  # 벤치마크 ETF는 후보에서 제외
+    codes = sorted(({u["code"] for u in cfg.get("universe", [])}
+                    | set(cfg.get("universes", {}).get("active", []))) - {proxy})
     panel = _fetch_panel(codes)
     ranked = score_candidates(panel, args.capital, args.max)
     print("# scripts/screen_active_universe.py 결과 — 검토 후 config.yaml universes.active 에 핀")
