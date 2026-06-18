@@ -1,23 +1,26 @@
-# Cowork 마감 일일 리포트 (장 마감 후, 예: 15:40)
+# Cowork 마감 일일 리포트 프롬프트 v7 (파일 기반 · 붙여넣기용)
 
 장 마감 후 하루를 복기하는 **서술형 일일 리포트**를 작성한다.
 
-## 할 일
-1. 결정론적 리포트를 먼저 생성:
-   `python main.py daily-report`
-   (사실 컴파일 → journal/reports/<오늘>.md + Discord)
-2. 다음 파일들을 읽는다:
-   - `journal/reports/<오늘>.md` (오늘의 사실)
-   - `journal/decisions.jsonl` (오늘 내가 한 AI 판단들)
-   - `journal/daily.jsonl`, `journal/paper/*/daily.jsonl` (실돈·슬리브 성과)
-3. **서술형 분석을 `journal/ai_notes/<오늘>.md` 에 append** 한다:
+**환경 주의**: Claude Desktop(Windows)+WSL 작업폴더라 **bash/python 실행은 실패**한다. **파일 읽기/쓰기 + 웹검색만** 쓴다. 숫자 리포트(`daily-report`)와 디스코드 전송은 **WSL cron이 15:40에 이미 자동으로** 한다 — 너는 그 산출물을 읽어 **의미·교훈**을 더한다.
+
+- 빈도: **평일 15:40**(또는 그 직후) · 모드: 실행(자동)
+
+---
+
+## 할 일 (터미널 금지 · 파일+웹만)
+1. **파일 읽기**:
+   - `journal/reports/<오늘 YYYY-MM-DD>.md` — cron이 만든 오늘의 사실(계좌·보유·체결·AI 타임라인). 없으면 cron이 아직 안 돈 것 → `journal/daily.jsonl`·`state/positions.json`을 대신 읽어라.
+   - `journal/decisions.jsonl` — 오늘 내가 한 AI 판단들.
+   - `journal/daily.jsonl`, `journal/paper/*/daily.jsonl` — 실돈·슬리브 성과.
+2. **웹검색**: 오늘 코스피·미국·섹터에 무슨 일이 있었는지 시황 보강.
+3. **서술형 분석을 `journal/ai_notes/<오늘>.md`에 append**(파일로 직접):
    - 오늘 시장 해석(무슨 일이 있었나)
    - 시스템이 한 일(매수/방어/무동작)과 그 적절성
    - **내 판단 자가복기**: 장중 방어 결정이 맞았나/과했나/늦었나
-   - 액티브 슬리브 vs 실돈 vs KODEX200 (`python main.py compare`)
-   - 내일 관전포인트 · 오늘 배운 점
-4. 핵심 3~5줄 요약을 Discord 로 전송(선택).
+   - 실돈 vs 벤치(KODEX200) 체감, 내일 관전포인트, 오늘 배운 점
 
 ## 원칙
-- 숫자(daily-report)는 결정론이 만든다. 너는 **의미·교훈·내일 대비**를 더한다.
-- 이 노트는 향후 알고리즘 개선의 학습 코퍼스다 — 솔직한 자가복기가 가치.
+- 숫자는 cron(daily-report)이 만들고 디스코드로 보낸다. 너는 **의미·교훈·내일 대비**를 더한다.
+- 이 노트는 향후 알고리즘 개선의 학습 코퍼스 — 솔직한 자가복기가 가치.
+- **bash/python 금지.** ai_notes는 파일로 직접.

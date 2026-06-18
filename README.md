@@ -92,22 +92,27 @@ cp config/secrets.example.yaml config/secrets.yaml   # KIS 실계좌 키·계좌
 
 ### ① crontab (WSL 터미널 `crontab -e`)
 ```cron
+40 8   * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py collect >> logs/cron.log 2>&1
 5 9    * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py live  --i-understand-real-orders >> logs/cron.log 2>&1
 */30 9-15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
 18 15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
 40 15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py daily-report >> logs/cron.log 2>&1
 ```
 - `python3` 금지(pandas 없음) — 반드시 절대경로 conda python. 확인: `crontab -l`, `service cron status`.
-- 3번째 줄(15:18)은 **마감 직전 방어** — `*/30`의 15:00~15:20 빈틈을 메웁니다.
+- 1번째(08:40 `collect`) = Cowork가 읽을 시장 스냅샷을 **WSL이 미리 생성**(Cowork는 Windows라 python 실행 불가).
+- 4번째(15:18 `guard`) = 마감 직전 방어(`*/30`의 15:00~15:20 빈틈 메움).
 
-### ② Claude Cowork 예약작업 3개 (Claude Desktop → Cowork → 예정됨 → 새 작업)
-| | 이름 | 빈도 | 내용(프롬프트) |
+### ② Claude Cowork 예약작업 (파일 기반 v7 · bash 불필요)
+⚠️ **Cowork는 Windows라 WSL 작업폴더에서 bash/python 실행이 실패**한다(UNC 경로). 그래서 프롬프트는 **파일 읽기/쓰기 + 웹검색만** 쓰도록 v7로 작성됨 — `state/market_snapshot.json`(cron이 생성)을 읽고 `state/decision.json`을 **직접 써서** 의견을 남긴다(엔진이 읽을 때 안전 클램프).
+
+| | 이름 | 빈도 | 프롬프트 |
 |---|---|---|---|
-| 장전 | 장전 브리핑 | 평일 08:30 | [scripts/cowork_morning.md](scripts/cowork_morning.md) **v6** 본문 |
-| 장중 | 장중 방어 체크 | 시간별 | [scripts/cowork_intraday.md](scripts/cowork_intraday.md) |
-| 마감 | 마감 리포트 | 평일 15:40 | [scripts/cowork_report.md](scripts/cowork_report.md) |
+| 장전 | 장전 판단 | **평일 08:45** | [scripts/cowork_morning.md](scripts/cowork_morning.md) **v7** |
+| 장중 | 방어 체크 | **평일 고정시각 2~3개**(10:30/12:30/14:00) | [scripts/cowork_intraday.md](scripts/cowork_intraday.md) **v7** |
+| 마감 | 복기 리포트 | **평일 15:40** | [scripts/cowork_report.md](scripts/cowork_report.md) **v7** |
 
-- 폴더(3개 공통): `\\wsl.localhost\ubuntu-22.04\home\deepwonwoo\koreainvest_autotrade` · 모드: 실행(자동) · 모델: Sonnet 4.6.
+- 장중은 **"설명서"(수동)로 두면 자동 실행 안 됨** → 평일 고정시각 2~3개 작업으로 등록. (30분 cron guard가 실제 방어 바닥이라 2~3회로 충분.)
+- 폴더(공통): `\\wsl.localhost\ubuntu-22.04\home\deepwonwoo\koreainvest_autotrade` · 모드: 실행 · 모델: Sonnet 4.6 · 절전모드 방지 ON.
 
 ### ③ 그 외
 - **장중 PC·WSL 켜두기 + 절전 끄기**(09:00~15:30). Cowork가 멈춰도 cron이 방어 바닥.
