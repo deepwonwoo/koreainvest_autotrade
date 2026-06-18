@@ -52,7 +52,7 @@ def main():
     print(f"\n{'자본 · 주기':18s}{'CAGR':>7s}{'MDD':>8s}{'Sharpe':>8s}{'회전':>7s}{'벤치':>8s}")
     print("-" * 60)
     for cap in (2_000_000, 5_000_000):
-        for reb in (20, 10, 5):
+        for reb in (20, 15, 10, 7, 5):
             c = over(cfg, **{"backtest.initial_capital": cap, "strategy.rebalance_days": reb})
             r = run_backtest(pt, index_close, c, use_regime=True)
             m = metrics.compute(r["equity"])

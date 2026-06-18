@@ -50,6 +50,19 @@ def test_daily_report_includes_account_check_and_aiscore(tmp_path, monkeypatch):
     assert "AI 효과(누적)" in text
 
 
+def test_daily_report_bench_section(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _write_jsonl(Path("journal/daily.jsonl"),
+                 [{"ts": "2026-06-01T09:00:00", "equity": 1_000_000},
+                  {"ts": "2026-06-05T09:00:00", "equity": 990_000}])
+    import src.engine.daily_report as dr
+    monkeypatch.setattr(dr, "relative_perf", lambda journal_dir, code: {
+        "days": 2, "system_ret": -0.01, "bench_ret": -0.03, "excess": 0.02,
+        "span": ("2026-06-01", "2026-06-05")})
+    text = dr.build_daily_report({"paper_sleeves": []}, today="2026-06-05")
+    assert "벤치마크 대비" in text and "초과 +2.0%p" in text and "우위" in text
+
+
 def test_write_daily_report_saves_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path("journal").mkdir()

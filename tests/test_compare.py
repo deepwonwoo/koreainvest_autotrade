@@ -19,6 +19,20 @@ def test_series_metrics_handles_short_series():
     assert compare.series_metrics([("2026-06-01", 1000.0)])["days"] == 1
 
 
+def test_relative_perf_excess(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "journal").mkdir()
+    with open(tmp_path / "journal" / "daily.jsonl", "w", encoding="utf-8") as f:
+        for ts, eq in [("2026-06-01T09:00:00", 1_000_000), ("2026-06-05T09:00:00", 1_020_000)]:
+            f.write(json.dumps({"ts": ts, "equity": eq}) + "\n")
+    monkeypatch.setattr(compare, "benchmark_cum", lambda s, e, code="069500": 0.01)
+    rp = compare.relative_perf()
+    assert round(rp["system_ret"], 4) == 0.02
+    assert rp["bench_ret"] == 0.01
+    assert round(rp["excess"], 4) == 0.01
+    assert rp["days"] == 2
+
+
 def test_build_compare_includes_live_and_sleeves(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     # 실돈(루트) 저널

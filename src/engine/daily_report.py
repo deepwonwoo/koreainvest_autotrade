@@ -12,6 +12,7 @@ from pathlib import Path
 
 from src.engine.review import _read_daily
 from src.engine.ai_score import compute_ai_score
+from src.engine.compare import relative_perf
 from src.utils import state
 
 
@@ -102,6 +103,14 @@ def build_daily_report(cfg: dict, today: str | None = None,
                      f"노출 {d.get('target_exposure')} — {(d.get('reason') or '')[:80]}")
     if not decs:
         lines.append("- AI 결정 없음(룰 폴백)")
+
+    rp = relative_perf(journal_dir, cfg.get("backtest", {}).get("benchmark", "069500"))
+    if rp["bench_ret"] is not None:
+        verdict = "우위 ✅" if (rp["excess"] or 0) >= 0 else "열위 ⚠️"
+        lines.append(f"\n## 벤치마크 대비 (운영 {rp['days']}일)")
+        lines.append(f"- 시스템 {rp['system_ret']*100:+.1f}% vs KODEX200 {rp['bench_ret']*100:+.1f}% "
+                     f"→ 초과 {rp['excess']*100:+.1f}%p ({verdict})")
+        lines.append("  (짧은 기간 절대수익은 노이즈 — '벤치 대비'로 빨리 판단하라)")
 
     sc = compute_ai_score(_read_daily(j / "decisions.jsonl"), _read_daily(j / "daily.jsonl"))
     lines.append(f"\n## AI 효과(누적)")

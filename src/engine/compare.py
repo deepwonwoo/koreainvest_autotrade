@@ -58,6 +58,22 @@ def benchmark_cum(start: str, end: str, code: str = "069500") -> float | None:
     return c[-1] / c[0] - 1
 
 
+def relative_perf(journal_dir: str = "journal", code: str = "069500") -> dict:
+    """실돈 운영기간의 시스템 누적수익 vs 같은 날짜 KODEX200 → '벤치 대비'로 빠르게 평가.
+
+    짧은 기간엔 절대수익은 노이즈지만, 벤치 대비 초과수익은 '시스템이 일하는지'를
+    더 빨리 보여준다(예: 시스템 −1%인데 지수 −3%면 방어가 작동한 것)."""
+    series = equity_series(_read_daily(Path(journal_dir) / "daily.jsonl"))
+    if len(series) < 2:
+        return {"days": len(series), "system_ret": 0.0, "bench_ret": None,
+                "excess": None, "span": None}
+    sys_ret = series[-1][1] / series[0][1] - 1 if series[0][1] else 0.0
+    bc = benchmark_cum(series[0][0], series[-1][0], code)
+    excess = (sys_ret - bc) if bc is not None else None
+    return {"days": len(series), "system_ret": sys_ret, "bench_ret": bc,
+            "excess": excess, "span": (series[0][0], series[-1][0])}
+
+
 def _row(label: str, daily_path: Path, trades_path: Path) -> dict:
     series = equity_series(_read_daily(daily_path))
     m = series_metrics(series)
