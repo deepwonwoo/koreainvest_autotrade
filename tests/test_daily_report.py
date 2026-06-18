@@ -34,6 +34,22 @@ def test_build_daily_report_compiles_facts(tmp_path, monkeypatch):
     assert "삼성전자" in text                   # 오늘 체결
 
 
+def test_daily_report_includes_account_check_and_aiscore(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("state").mkdir()
+    Path("state/positions.json").write_text(json.dumps({
+        "equity": 2_000_000, "cash": 500000, "day_ret": -0.01, "drawdown": -0.03,
+        "regime_level": 2, "exposure": 0.8,
+        "holdings": {"005930": {"name": "삼성전자", "qty": 5, "pnl_rate": 0.07}}}),
+        encoding="utf-8")
+    _write_jsonl(Path("journal/decisions.jsonl"),
+                 [{"ts": "2026-06-18T09:00:00", "intent": "full", "target_exposure": 1.0}])
+    text = daily_report.build_daily_report({"paper_sleeves": []}, today="2026-06-18")
+    assert "계좌 1분 점검" in text
+    assert "삼성전자" in text and "2,000,000" in text
+    assert "AI 효과(누적)" in text
+
+
 def test_write_daily_report_saves_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path("journal").mkdir()

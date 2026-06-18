@@ -119,7 +119,7 @@ def cmd_daily_report(cfg):
     text, path = write_daily_report(cfg)
     print("\n" + text + "\n")
     logger.info("일일 리포트 저장: %s", path)
-    Notifier(cfg.get("secrets", {}).get("DISCORD_WEBHOOK_URL", "")).send(text[:1800])
+    Notifier(cfg.get("secrets", {}).get("DISCORD_WEBHOOK_URL", "")).send(text[:1900])
 
 
 def cmd_ai_score(cfg):

@@ -7,9 +7,11 @@ Cowork 없이도 항상 생성된다. Cowork 마감 작업(scripts/cowork_report
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 from src.engine.review import _read_daily
+from src.engine.ai_score import compute_ai_score
 from src.utils import state
 
 
@@ -32,11 +34,40 @@ def _today_decisions(path: Path, today: str) -> list[dict]:
     return [r for r in _read_daily(path) if str(r.get("ts", "")).startswith(today)]
 
 
+def _account_check(state_dir: str) -> list[str]:
+    """state/positions.json 으로 '1분 점검' 섹션(계좌·보유 손익). 디스코드 푸시용."""
+    pp = Path(state_dir) / "positions.json"
+    if not pp.exists():
+        return []
+    try:
+        pos = json.loads(pp.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    if not pos:
+        return []
+    out = ["## 계좌 1분 점검",
+           f"- 평가액 {pos.get('equity', 0):,.0f}원 · 현금 {pos.get('cash', 0):,.0f}원 "
+           f"· 당일 {float(pos.get('day_ret', 0))*100:+.2f}% "
+           f"· 낙폭 {float(pos.get('drawdown', 0))*100:.1f}%",
+           f"- 레짐 L{pos.get('regime_level', '-')} · "
+           f"목표노출 {float(pos.get('exposure', 0))*100:.0f}%"]
+    hold = pos.get("holdings") or {}
+    if hold:
+        for c, h in hold.items():
+            out.append(f"  · {h.get('name', c)} {h.get('qty')}주 "
+                       f"{float(h.get('pnl_rate', 0))*100:+.1f}%")
+    else:
+        out.append("  · 보유 없음(현금)")
+    out.append("")
+    return out
+
+
 def build_daily_report(cfg: dict, today: str | None = None,
-                       journal_dir: str = "journal") -> str:
+                       journal_dir: str = "journal", state_dir: str = "state") -> str:
     today = today or state.today_str()
     j = Path(journal_dir)
     lines = [f"# 일일 리포트 — {today}", ""]
+    lines += _account_check(state_dir)   # 1분 점검(계좌·보유) — 사용자가 직접 안 돌려도 됨
 
     live = _last_equity(j / "daily.jsonl", today)
     if live:
@@ -72,14 +103,20 @@ def build_daily_report(cfg: dict, today: str | None = None,
     if not decs:
         lines.append("- AI 결정 없음(룰 폴백)")
 
-    lines.append("\n> 이 리포트는 결정론적으로 생성됨. Cowork 마감 작업이 서술형 분석으로 확장.")
+    sc = compute_ai_score(_read_daily(j / "decisions.jsonl"), _read_daily(j / "daily.jsonl"))
+    lines.append(f"\n## AI 효과(누적)")
+    lines.append(f"- 체크포인트 {sc['checkpoints']} (방어 {sc['defensive']}) · "
+                 f"평균노출 {(sc['avg_exposure'] or 0)*100:.0f}% · "
+                 f"baseline변경 {sc['diverged_days']}/{sc['n_days']}일")
+
+    lines.append("\n> 결정론적 생성. Cowork 마감 작업이 서술형 분석으로 확장.")
     return "\n".join(lines)
 
 
 def write_daily_report(cfg: dict, today: str | None = None,
-                       journal_dir: str = "journal") -> tuple[str, Path]:
+                       journal_dir: str = "journal", state_dir: str = "state") -> tuple[str, Path]:
     today = today or state.today_str()
-    text = build_daily_report(cfg, today=today, journal_dir=journal_dir)
+    text = build_daily_report(cfg, today=today, journal_dir=journal_dir, state_dir=state_dir)
     path = Path(journal_dir) / "reports" / f"{today}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
