@@ -21,15 +21,17 @@
 
 1. **crontab 등록** (WSL 터미널):
    ```bash
-   crontab -e   # 아래 2줄 등록 (python3 금지 — pandas 없음)
+   crontab -e   # 아래 4줄 등록 (python3 금지 — pandas 없음)
    ```
    ```cron
    5 9    * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py live  --i-understand-real-orders >> logs/cron.log 2>&1
    */30 9-15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
+   18 15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py guard --i-understand-real-orders >> logs/cron.log 2>&1
    40 15 * * 1-5 cd ~/koreainvest_autotrade && /home/deepwonwoo/miniconda3/bin/python main.py daily-report >> logs/cron.log 2>&1
    ```
+   (3번째 줄 = 마감 직전 15:18 방어 점검: */30 의 15:00~15:20 빈틈 메움)
    확인: `crontab -l`, `service cron status`(active), `date`(KST).
-2. **Cowork 스케줄 작업**: Claude Desktop → Cowork → Scheduled Tasks → 평일 08:30~08:45, 작업폴더=이 프로젝트, 프롬프트=[scripts/cowork_morning.md](../scripts/cowork_morning.md) `---` 사이 내용(**v5** 확인).
+2. **Cowork 스케줄 작업**: Claude Desktop → Cowork → Scheduled Tasks → 평일 08:30~08:45, 작업폴더=이 프로젝트, 프롬프트=[scripts/cowork_morning.md](../scripts/cowork_morning.md) `---` 사이 내용(**v6** 확인).
    - **장중 방어**: 평일 09:30~15:00 매시간, 프롬프트=[scripts/cowork_intraday.md](../scripts/cowork_intraday.md) (실돈 방어 전용 — 노출↓/veto만).
    - **마감 리포트**: 평일 15:40, 프롬프트=[scripts/cowork_report.md](../scripts/cowork_report.md) (서술형 일일 리포트).
 3. **장중 PC·WSL 켜두기**(09:00~15:30). 재부팅 후엔 `sudo service cron start` 확인.
