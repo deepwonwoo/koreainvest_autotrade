@@ -37,10 +37,27 @@ def over(base, **paths):
     return c
 
 
-def weekly_returns(equity) -> np.ndarray:
+def block_returns(equity, n) -> np.ndarray:
     vals = list(equity.values)
-    return np.array([vals[i] / vals[i - 5] - 1 for i in range(5, len(vals), 5)
-                     if vals[i - 5] > 0])
+    return np.array([vals[i] / vals[i - n] - 1 for i in range(n, len(vals), n)
+                     if vals[i - n] > 0])
+
+
+def print_dist(period: str, rets, cap: float):
+    p = lambda q: np.percentile(rets, q)
+    print(f"\n===== 500만 · {period} 수익 분포 (축소15, 2020+, n={len(rets)}) =====")
+    print(f"{'시나리오':16s}{'수익률':>10s}{'500만 손익':>14s}")
+    print("-" * 42)
+    for label, ret in [("최악(하위5%)", p(5)), ("나쁨(하위25%)", p(25)),
+                       ("보통(중앙값)", p(50)), ("좋음(상위25%)", p(75)),
+                       ("최고(상위5%)", p(95))]:
+        print(f"{label:16s}{ret*100:>9.2f}%{cap*ret:>13,.0f}원")
+    print("-" * 42)
+    print(f"{'평균(기대)':16s}{rets.mean()*100:>9.2f}%{cap*rets.mean():>13,.0f}원")
+    print(f"{'표준편차':16s}{rets.std()*100:>9.2f}%{cap*rets.std():>13,.0f}원")
+    print(f"{'역대 최악':16s}{rets.min()*100:>9.2f}%{cap*rets.min():>13,.0f}원")
+    print(f"{'역대 최고':16s}{rets.max()*100:>9.2f}%{cap*rets.max():>13,.0f}원")
+    print(f"양(+) 비율: {(rets > 0).mean()*100:.0f}%")
 
 
 def main():
@@ -70,25 +87,11 @@ def main():
             eq_reduced = r["equity"]
         print(f"{name:18s}{m['cagr']*100:6.1f}%{m['mdd']*100:7.1f}%{m['sharpe']:8.2f}{r['turnover_x']:6.0f}x")
 
-    # 주간 수익 분포 (현재=축소15, 500만 기준 원화)
-    wr = weekly_returns(eq_reduced)
+    # 수익 분포 (현재=축소15, 500만 기준 원화) — 1주 + 1달
     cap = 5_000_000
-    pct = lambda p: np.percentile(wr, p)
-    print(f"\n===== 500만 · 1주(5거래일) 수익 분포 (축소15, 2020+ 기준, n={len(wr)}주) =====")
-    print(f"{'시나리오':16s}{'주간수익률':>10s}{'500만 손익':>14s}")
-    print("-" * 42)
-    rows = [("최악(하위5%)", pct(5)), ("나쁨(하위25%)", pct(25)),
-            ("보통(중앙값)", pct(50)), ("좋음(상위25%)", pct(75)),
-            ("최고(상위5%)", pct(95))]
-    for label, ret in rows:
-        print(f"{label:16s}{ret*100:>9.2f}%{cap*ret:>13,.0f}원")
-    print("-" * 42)
-    print(f"{'평균':16s}{wr.mean()*100:>9.2f}%{cap*wr.mean():>13,.0f}원")
-    print(f"{'표준편차(변동)':16s}{wr.std()*100:>9.2f}%{cap*wr.std():>13,.0f}원")
-    print(f"{'역대 최악 1주':16s}{wr.min()*100:>9.2f}%{cap*wr.min():>13,.0f}원")
-    print(f"{'역대 최고 1주':16s}{wr.max()*100:>9.2f}%{cap*wr.max():>13,.0f}원")
-    pos = (wr > 0).mean()
-    print(f"\n양(+)의 주 비율: {pos*100:.0f}% · 1주는 노이즈가 지배(추세추종은 20일에 1회 매매).")
+    print_dist("1주(5거래일)", block_returns(eq_reduced, 5), cap)
+    print_dist("1달(20거래일)", block_returns(eq_reduced, 20), cap)
+    print("\n주의: 1주~1달은 노이즈 비중 큼. 평가는 '벤치 대비'(절대수익 아님)로.")
 
 
 if __name__ == "__main__":
