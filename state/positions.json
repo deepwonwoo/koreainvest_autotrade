@@ -1,0 +1,22 @@
+{
+  "mode": "GUARD-LIVE",
+  "regime_level": 3,
+  "exposure": 1.0,
+  "equity": 1924611.0,
+  "cash": 668052.0,
+  "day_ret": -0.008291329632267088,
+  "drawdown": -0.04298297607421389,
+  "holdings": {
+    "003490": {
+      "name": "대한항공",
+      "qty": 25,
+      "avg_price": 26900.0,
+      "cur": 28850,
+      "pnl_rate": 0.0725,
+      "value": 721250
+    }
+  },
+  "reason": "장중 가드 점검(이상無)",
+  "risk_reasons": [],
+  "trades": []
+}

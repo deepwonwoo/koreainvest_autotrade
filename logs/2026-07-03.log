@@ -1,0 +1,137 @@
+2026-07-03 08:40:08 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 08:40:08 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 08:40:10 [INFO] src.data.history: [005930] 336봉 (20250218~20260703)
+2026-07-03 08:40:11 [INFO] src.data.history: [000660] 336봉 (20250218~20260703)
+2026-07-03 08:40:11 [INFO] src.data.history: [035420] 336봉 (20250218~20260703)
+2026-07-03 08:40:12 [INFO] src.data.history: [005380] 336봉 (20250218~20260703)
+2026-07-03 08:40:12 [INFO] src.data.history: [035720] 336봉 (20250218~20260703)
+2026-07-03 08:40:13 [INFO] src.data.history: [009830] 336봉 (20250218~20260703)
+2026-07-03 08:40:13 [INFO] src.data.history: [006360] 336봉 (20250218~20260703)
+2026-07-03 08:40:14 [INFO] src.data.history: [011070] 336봉 (20250218~20260703)
+2026-07-03 08:40:14 [INFO] src.data.history: [017670] 336봉 (20250218~20260703)
+2026-07-03 08:40:15 [INFO] src.data.history: [028260] 336봉 (20250218~20260703)
+2026-07-03 08:40:15 [INFO] src.data.history: [207940] 336봉 (20250218~20260703)
+2026-07-03 08:40:16 [INFO] src.data.history: [009150] 336봉 (20250218~20260703)
+2026-07-03 08:40:16 [INFO] src.data.history: [068270] 336봉 (20250218~20260703)
+2026-07-03 08:40:17 [INFO] src.data.history: [010950] 336봉 (20250218~20260703)
+2026-07-03 08:40:17 [INFO] src.data.history: [003490] 336봉 (20250218~20260703)
+2026-07-03 08:40:18 [INFO] src.data.history: [105560] 336봉 (20250218~20260703)
+2026-07-03 08:40:18 [INFO] src.data.history: [069960] 336봉 (20250218~20260703)
+2026-07-03 08:40:19 [INFO] src.data.history: [015760] 336봉 (20250218~20260703)
+2026-07-03 08:40:19 [INFO] src.data.history: [298040] 336봉 (20250218~20260703)
+2026-07-03 08:40:20 [INFO] src.data.history: [402340] 336봉 (20250218~20260703)
+2026-07-03 08:40:20 [INFO] src.data.history: [051910] 336봉 (20250218~20260703)
+2026-07-03 08:40:21 [INFO] main: market_snapshot.json 저장: 레짐 3
+2026-07-03 09:00:05 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 09:00:05 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 09:00:06 [INFO] src.agent.schema: [decision] 만료(24.3h > 12h) → 룰 폴백
+2026-07-03 09:00:07 [INFO] main: 가드 완료. 평가액 1,948,202원 주문 0건
+2026-07-03 09:05:06 [WARNING] main: ⚠️ LIVE 모드 — 실제 주문이 발생합니다.
+2026-07-03 09:05:06 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 09:05:06 [INFO] src.data.history: [005930] 336봉 (20250218~20260703)
+2026-07-03 09:05:06 [INFO] src.data.history: [000660] 336봉 (20250218~20260703)
+2026-07-03 09:05:06 [INFO] src.data.history: [035420] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [005380] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [035720] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [009830] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [006360] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [011070] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [017670] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [028260] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [207940] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [009150] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [068270] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [010950] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [003490] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [105560] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [069960] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [015760] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [298040] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [402340] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [051910] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 09:05:07 [INFO] src.agent.schema: [decision] 만료(24.3h > 12h) → 룰 폴백
+2026-07-03 09:05:07 [INFO] src.engine.planner: [계획] 레짐=3 노출=100% 후보=['105560', '003490']
+2026-07-03 09:05:08 [INFO] src.engine.trader: [게이팅] 리밸런스 대기(5/7일) — 신규매수 없음
+2026-07-03 09:05:08 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 09:05:09 [INFO] src.notify.discord: [알림] 📊 [LIVE] 점검 완료 | 레짐: 3 STRONG | 목표노출 100% | 평가액: 1,927,052원 (당일 -0.96%, 낙폭 -4.4%) | 주문: 없음 | 보유: 대한항공 25주, 현대백화점 3주
+2026-07-03 09:05:09 [INFO] main: LIVE 완료. 평가액 1,927,052원
+2026-07-03 09:30:06 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 09:30:06 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 09:30:06 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 09:30:07 [INFO] src.agent.schema: [decision] 만료(24.8h > 12h) → 룰 폴백
+2026-07-03 09:30:08 [INFO] src.kis.client: [주문성공] sell 069960 3주 @178500
+2026-07-03 09:30:08 [INFO] src.notify.discord: [알림] 📊 [GUARD-LIVE] 점검 완료 | 레짐: 3 STRONG | 목표노출 100% | 평가액: 1,913,361원 (당일 -1.46%, 낙폭 -4.9%) | 주문: SELL 069960 3주 | 보유: 대한항공 25주
+2026-07-03 09:30:09 [INFO] main: 가드 완료. 평가액 1,913,361원 주문 1건
+2026-07-03 10:00:05 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 10:00:05 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 10:00:05 [INFO] src.agent.schema: [decision] 만료(25.3h > 12h) → 룰 폴백
+2026-07-03 10:00:06 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 10:00:07 [INFO] main: 가드 완료. 평가액 1,913,361원 주문 0건
+2026-07-03 10:25:06 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 10:25:06 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 10:25:08 [INFO] main: market_snapshot.json 저장: 레짐 3 (intraday)
+2026-07-03 10:30:06 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 10:30:06 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-03 11:00)
+2026-07-03 10:30:06 [INFO] src.agent.schema: [decision] 만료(25.8h > 12h) → 룰 폴백
+2026-07-03 10:30:07 [INFO] main: 가드 완료. 평가액 1,927,111원 주문 0건
+2026-07-03 11:00:07 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 11:00:08 [INFO] src.kis.client: 신규 토큰 발급 (만료 07-04 11:00)
+2026-07-03 11:00:08 [INFO] src.agent.schema: [decision] 만료(26.3h > 12h) → 룰 폴백
+2026-07-03 11:00:09 [INFO] main: 가드 완료. 평가액 1,924,611원 주문 0건
+2026-07-03 11:25:08 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 11:25:08 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 11:25:10 [INFO] main: market_snapshot.json 저장: 레짐 3 (intraday)
+2026-07-03 11:30:08 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 11:30:08 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 11:30:08 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 11:30:09 [INFO] src.agent.schema: [decision] 만료(26.8h > 12h) → 룰 폴백
+2026-07-03 11:30:10 [INFO] main: 가드 완료. 평가액 1,925,861원 주문 0건
+2026-07-03 12:00:08 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 12:00:08 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 12:00:09 [INFO] src.agent.schema: [decision] 만료(27.3h > 12h) → 룰 폴백
+2026-07-03 12:00:09 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 12:00:10 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 2/6, 1.0s 대기: HTTP 500
+2026-07-03 12:00:11 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 12:00:12 [INFO] main: 가드 완료. 평가액 1,920,861원 주문 0건
+2026-07-03 12:25:07 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 12:25:07 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 12:25:09 [INFO] main: market_snapshot.json 저장: 레짐 3 (intraday)
+2026-07-03 12:30:04 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 12:30:04 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 12:30:04 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 12:30:05 [INFO] src.agent.schema: [decision] 만료(27.8h > 12h) → 룰 폴백
+2026-07-03 12:30:08 [INFO] main: 가드 완료. 평가액 1,923,361원 주문 0건
+2026-07-03 13:00:08 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 13:00:08 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 13:00:08 [INFO] src.agent.schema: [decision] 만료(28.3h > 12h) → 룰 폴백
+2026-07-03 13:00:09 [INFO] main: 가드 완료. 평가액 1,927,736원 주문 0건
+2026-07-03 13:25:04 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 13:25:04 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 13:25:06 [INFO] main: market_snapshot.json 저장: 레짐 3 (intraday)
+2026-07-03 13:30:08 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 13:30:08 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 13:30:08 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 13:30:09 [INFO] src.agent.schema: [decision] 만료(28.8h > 12h) → 룰 폴백
+2026-07-03 13:30:09 [INFO] main: 가드 완료. 평가액 1,923,986원 주문 0건
+2026-07-03 14:00:06 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 14:00:06 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 14:00:06 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 14:00:07 [INFO] src.agent.schema: [decision] 만료(29.3h > 12h) → 룰 폴백
+2026-07-03 14:00:07 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 14:00:08 [INFO] main: 가드 완료. 평가액 1,922,111원 주문 0건
+2026-07-03 14:25:07 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 14:25:07 [INFO] src.data.history: [069500] 336봉 (20250218~20260703)
+2026-07-03 14:25:08 [INFO] main: market_snapshot.json 저장: 레짐 3 (intraday)
+2026-07-03 14:30:05 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 14:30:05 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 14:30:06 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 14:30:06 [INFO] src.agent.schema: [decision] 만료(29.8h > 12h) → 룰 폴백
+2026-07-03 14:30:07 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 14:30:08 [INFO] main: 가드 완료. 평가액 1,927,111원 주문 0건
+2026-07-03 15:00:05 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-07-03 15:00:05 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 07-04 11:00)
+2026-07-03 15:00:06 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 15:00:07 [INFO] src.agent.schema: [decision] 만료(30.3h > 12h) → 룰 폴백
+2026-07-03 15:00:07 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-07-03 15:00:08 [INFO] main: 가드 완료. 평가액 1,924,611원 주문 0건

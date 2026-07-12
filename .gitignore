@@ -6,17 +6,17 @@ secrets.yaml
 .env.*
 # config/config.yaml 은 파라미터(키 없음)라 추적함. 비밀은 secrets.yaml 만.
 # ===== 런타임 상태/데이터/캐시 =====
-state/
+# state/
 data/cache/
 data/history/
 *.parquet
 *.pickle
 
 # ===== 로그/기록 =====
-logs/
+#logs/
 records/
-*.log
-journal/
+#*.log
+#journal/
 
 # ===== 파이썬 =====
 .venv/

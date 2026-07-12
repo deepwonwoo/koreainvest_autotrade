@@ -1,0 +1,43 @@
+{
+  "ts": "2026-07-03T14:25:08.798244+09:00",
+  "intraday": true,
+  "regime_level": 3,
+  "kospi": {
+    "code": "0001",
+    "value": 8054.43,
+    "change_rate": 5.31
+  },
+  "us": {
+    "sp500": {
+      "last": 7483.24,
+      "change_pct": 0.0
+    },
+    "nasdaq": {
+      "last": 25832.67,
+      "change_pct": -0.8
+    },
+    "nasdaq_fut": {
+      "last": 29823.5,
+      "change_pct": 0.91
+    },
+    "vix": {
+      "last": 16.15,
+      "change_pct": -2.65
+    }
+  },
+  "etf_proxy": {
+    "code": "069500",
+    "close": 123530.0,
+    "ma60": 118494.3,
+    "ma200": 80805.6,
+    "above_ma200": true
+  },
+  "holdings_pnl": {
+    "003490": {
+      "name": "대한항공",
+      "pnl_rate": 0.0688,
+      "value": 718750
+    }
+  },
+  "note": "장중 방어 체크포인트 경량 스냅샷 — 실돈은 노출↓/veto만(방어 전용). Cowork는 decision.json 에 intent='defensive' 로 기록."
+}

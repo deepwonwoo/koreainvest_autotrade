@@ -1,0 +1,55 @@
+2026-06-12 11:30:03 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 11:30:03 [INFO] src.kis.client: 신규 토큰 발급 (만료 06-13 11:30)
+2026-06-12 11:30:03 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 11:30:04 [INFO] src.agent.schema: [decision] 만료(26.0h > 12h) → 룰 폴백
+2026-06-12 11:30:04 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 11:30:05 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 11:30:05 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 2/6, 1.0s 대기: HTTP 500
+2026-06-12 11:30:07 [INFO] main: 가드 완료. 평가액 939,599원 주문 0건
+2026-06-12 12:00:02 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 12:00:02 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 12:00:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 12:00:03 [INFO] src.agent.schema: [decision] 만료(26.5h > 12h) → 룰 폴백
+2026-06-12 12:00:03 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 12:00:04 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 2/6, 1.0s 대기: HTTP 500
+2026-06-12 12:00:05 [INFO] main: 가드 완료. 평가액 941,349원 주문 0건
+2026-06-12 12:30:01 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 12:30:01 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 12:30:02 [INFO] src.agent.schema: [decision] 만료(27.0h > 12h) → 룰 폴백
+2026-06-12 12:30:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 12:30:03 [INFO] main: 가드 완료. 평가액 940,849원 주문 0건
+2026-06-12 13:00:01 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 13:00:01 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 13:00:02 [INFO] src.agent.schema: [decision] 만료(27.5h > 12h) → 룰 폴백
+2026-06-12 13:00:03 [INFO] main: 가드 완료. 평가액 941,849원 주문 0건
+2026-06-12 13:30:02 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 13:30:02 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 13:30:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 13:30:03 [INFO] src.agent.schema: [decision] 만료(28.0h > 12h) → 룰 폴백
+2026-06-12 13:30:03 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 13:30:04 [INFO] main: 가드 완료. 평가액 942,849원 주문 0건
+2026-06-12 14:00:01 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 14:00:01 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 14:00:02 [INFO] src.agent.schema: [decision] 만료(28.5h > 12h) → 룰 폴백
+2026-06-12 14:00:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 14:00:03 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 14:00:04 [INFO] main: 가드 완료. 평가액 941,599원 주문 0건
+2026-06-12 14:30:01 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 14:30:01 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 14:30:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 14:30:03 [INFO] src.agent.schema: [decision] 만료(29.0h > 12h) → 룰 폴백
+2026-06-12 14:30:03 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 14:30:04 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 14:30:05 [INFO] main: 가드 완료. 평가액 939,599원 주문 0건
+2026-06-12 15:00:02 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 15:00:02 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 15:00:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 15:00:03 [INFO] src.agent.schema: [decision] 만료(29.5h > 12h) → 룰 폴백
+2026-06-12 15:00:04 [INFO] main: 가드 완료. 평가액 928,099원 주문 0건
+2026-06-12 15:30:02 [WARNING] main: ⚠️ GUARD-LIVE — 손절 조건 시 실제 매도가 발생합니다.
+2026-06-12 15:30:02 [INFO] src.kis.client: 캐시 토큰 재사용 (만료 06-13 11:30)
+2026-06-12 15:30:02 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 15:30:03 [WARNING] src.kis.client: 요청 실패(inquire-balance) 재시도 1/6, 0.5s 대기: HTTP 500
+2026-06-12 15:30:04 [INFO] src.agent.schema: [decision] 만료(30.0h > 12h) → 룰 폴백
+2026-06-12 15:30:04 [WARNING] src.engine.trader: [가드] 장시간 외 → 실주문 보류
+2026-06-12 15:30:05 [INFO] main: 가드 완료. 평가액 929,099원 주문 0건

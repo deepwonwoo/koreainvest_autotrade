@@ -1,0 +1,65 @@
+{
+  "mode": "PAPER",
+  "regime_level": 3,
+  "exposure": 1.0,
+  "equity": 999253.075,
+  "cash": 349753.07499999995,
+  "day_ret": 0.0,
+  "drawdown": 0.0,
+  "holdings": {
+    "017670": {
+      "name": "SK텔레콤",
+      "qty": 3,
+      "avg_price": 105700.0,
+      "cur": 105700.0,
+      "pnl_rate": 0.0,
+      "value": 317100.0
+    },
+    "010950": {
+      "name": "S-Oil",
+      "qty": 3,
+      "avg_price": 110800.0,
+      "cur": 110800.0,
+      "pnl_rate": 0.0,
+      "value": 332400.0
+    }
+  },
+  "reason": "레짐 레벨 3, 적격후보 6종, baseline노출 100%",
+  "risk_reasons": [],
+  "trades": [
+    [
+      "BUY",
+      "017670",
+      3,
+      105700
+    ],
+    [
+      "BUY",
+      "010950",
+      3,
+      110800
+    ]
+  ],
+  "rebalanced": true,
+  "orders_planned": [
+    [
+      "BUY",
+      "017670",
+      3
+    ],
+    [
+      "BUY",
+      "010950",
+      3
+    ]
+  ],
+  "skipped": [],
+  "baseline_targets": {
+    "017670": 2,
+    "010950": 2
+  },
+  "final_targets": {
+    "017670": 3,
+    "010950": 3
+  }
+}
